@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "base_dirs": {
+    "models_root": "models",
+    "refs_root": "refs"
+  },
+  "profiles": [
+    {
+      "id": "example_voice_a",
+      "display_names": {
+        "zh-CN": "示例音色 A",
+        "en": "Example Voice A"
+      },
+      "vc": {
+        "enabled": true,
+        "engine": "applio_rvc",
+        "model_path": "example_voice_a/voice.pth",
+        "index_path": "example_voice_a/voice.index",
+        "pitch": 0,
+        "index_rate": 0.5,
+        "protect": 0.33,
+        "f0_method": "rmvpe"
+      },
+      "tts": {
+        "enabled": true,
+        "engine": "gpt_sovits",
+        "gpt_weights": "example_voice_a/example_gpt.ckpt",
+        "sovits_weights": "example_voice_a/example_sovits.pth",
+        "ref_audio": "example_voice_a/ref_01.wav",
+        "ref_text": "这是一段用于语音克隆参考的示例台词。",
+        "ref_lang": "zh",
+        "target_lang": "zh",
+        "speed": 1.0,
+        "top_k": 15,
+        "top_p": 1.0,
+        "temperature": 1.0
+      }
+    },
+    {
+      "id": "example_voice_b",
+      "display_names": {
+        "zh-CN": "示例音色 B (Fish Speech)",
+        "en": "Example Voice B (Fish Speech)"
+      },
+      "vc": {
+        "enabled": false
+      },
+      "tts": {
+        "enabled": true,
+        "engine": "fish_speech",
+        "ref_audio": "example_voice_b/ref_01.wav",
+        "ref_text": "This is a sample reference line for zero-shot speech synthesis.",
+        "ref_lang": "en",
+        "target_lang": "en",
+        "speed": 1.0
+      }
+    },
+    {
+      "id": "example_voice_custom",
+      "display_names": {
+        "zh-CN": "自定义 HTTP 示例音色",
+        "en": "Custom HTTP Voice"
+      },
+      "vc": {
+        "enabled": false
+      },
+      "tts": {
+        "enabled": true,
+        "engine": "http_custom",
+        "voice_name": "default_speaker",
+        "target_lang": "zh",
+        "speed": 1.0
+      }
+    }
+  ]
+}

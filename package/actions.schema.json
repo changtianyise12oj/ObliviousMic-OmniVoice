@@ -1,0 +1,158 @@
+{
+  "actions": {
+    "check_backends": {
+      "label": "检测引擎连通与环境 / Check Backends & Paths",
+      "handler": "action_check_backends",
+      "permissions": [],
+      "settings_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "vc_engine": {
+            "type": "string",
+            "default": "applio_rvc",
+            "title": "VC 引擎 / VC Engine"
+          },
+          "applio_root_dir": {
+            "type": "string",
+            "default": "",
+            "title": "Applio 根目录 / Applio Root Dir"
+          },
+          "applio_base_url": {
+            "type": "string",
+            "default": "http://127.0.0.1:9890",
+            "title": "Applio 地址 / Applio URL"
+          },
+          "tts_engine": {
+            "type": "string",
+            "default": "gpt_sovits",
+            "title": "TTS 引擎 / TTS Engine"
+          },
+          "gptsovits_root_dir": {
+            "type": "string",
+            "default": "",
+            "title": "GPT-SoVITS 根目录 / GPT-SoVITS Root Dir"
+          },
+          "gptsovits_base_url": {
+            "type": "string",
+            "default": "http://127.0.0.1:9880",
+            "title": "GPT-SoVITS 地址 / GPT-SoVITS URL"
+          },
+          "fish_root_dir": {
+            "type": "string",
+            "default": "",
+            "title": "Fish Speech 根目录 / Fish Speech Root Dir"
+          },
+          "fish_base_url": {
+            "type": "string",
+            "default": "http://127.0.0.1:8080",
+            "title": "Fish Speech 地址 / Fish Speech URL"
+          },
+          "ui_language": {
+            "type": "string",
+            "default": "auto",
+            "title": "语言 / Language"
+          }
+        }
+      }
+    },
+    "scan_profiles": {
+      "label": "扫描与校验角色档案 / Scan & Validate Profiles",
+      "handler": "action_scan_profiles",
+      "permissions": [],
+      "settings_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "profiles_path": {
+            "type": "string",
+            "default": "",
+            "title": "角色档案路径 / Profiles JSON Path"
+          },
+          "models_root_dir": {
+            "type": "string",
+            "default": "",
+            "title": "模型根目录 / Models Root Dir"
+          },
+          "refs_root_dir": {
+            "type": "string",
+            "default": "",
+            "title": "参考干声根目录 / Refs Root Dir"
+          },
+          "ui_language": {
+            "type": "string",
+            "default": "auto",
+            "title": "语言 / Language"
+          }
+        }
+      }
+    },
+    "test_tts": {
+      "label": "测试 TTS 合成发声 / Test TTS Synthesis",
+      "handler": "action_test_tts",
+      "permissions": [],
+      "settings_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "type": "string",
+            "default": "你好，这是全能声境语音测试。",
+            "title": "测试文本 / Sample Text"
+          },
+          "voice_id": {
+            "type": "string",
+            "default": "",
+            "title": "角色 ID / Voice Profile ID"
+          },
+          "profiles_path": {
+            "type": "string",
+            "default": "",
+            "title": "角色档案路径 / Profiles JSON Path"
+          },
+          "models_root_dir": {
+            "type": "string",
+            "default": "",
+            "title": "模型根目录 / Models Root Dir"
+          },
+          "refs_root_dir": {
+            "type": "string",
+            "default": "",
+            "title": "参考干声根目录 / Refs Root Dir"
+          },
+          "tts_engine": {
+            "type": "string",
+            "default": "gpt_sovits",
+            "title": "TTS 引擎 / TTS Engine"
+          },
+          "base_url": {
+            "type": "string",
+            "default": "http://127.0.0.1:9880",
+            "title": "TTS 服务地址 / TTS Base URL"
+          },
+          "ui_language": {
+            "type": "string",
+            "default": "auto",
+            "title": "语言 / Language"
+          }
+        }
+      }
+    },
+    "unload_backends": {
+      "label": "立即卸载所有 AI 后端释放显存 / Unload All AI Backends (Free VRAM)",
+      "handler": "action_unload_backends",
+      "permissions": [],
+      "settings_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ui_language": {
+            "type": "string",
+            "default": "auto",
+            "title": "语言 / Language"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# Build & release artifacts
+dist/
+build/
+*.obmic.zip
+
+# Local runtime & private user data (NEVER commit models, audio, or local paths)
+profiles.local.json
+*.local.json
+local_data/
+tmp_data/
+logs/
+*.log
+
+# AI weights & audio files
+*.pth
+*.ckpt
+*.index
+*.safetensors
+*.bin
+*.onnx
+*.pt
+*.wav
+*.mp3
+*.flac
+*.ogg
+*.m4a
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
