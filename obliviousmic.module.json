@@ -1,0 +1,136 @@
+{
+  "schema_version": 1,
+  "package_type": "module",
+  "module_id": "io.github.changtianyise12oj.omnivoice",
+  "module_version": "1.0.0",
+  "name": "OmniVoice Studio",
+  "display_names": {
+    "zh-CN": "全能声境 · OmniVoice",
+    "en": "OmniVoice Studio"
+  },
+  "author": "changtianyise12oj",
+  "description": "All-in-one voice hub for ObliviousMic: passthrough, realtime RVC voice conversion, independent parallel manual TTS, and ASR-to-TTS with managed local backends and dual fast-switch / 3A game-saver VRAM modes.",
+  "descriptions": {
+    "zh-CN": "将原声直通、实时变声（Applio RVC）、独立并行手动文字 TTS（GPT-SoVITS / Fish Speech / 自定义 HTTP）与语音识别转 TTS 整合为单个画布节点，支持三路独立热静音、多角色热切换、后端自动托管及 3A 游戏自动释放显存模式。",
+    "en": "All-in-one voice hub combining passthrough, realtime RVC voice conversion (Applio), independent parallel manual TTS (GPT-SoVITS / Fish Speech / Custom HTTP), and ASR-to-TTS in a single node with 3-way independent hot mute, hot voice switching, managed backends, and 3A game VRAM release mode."
+  },
+  "keywords": [
+    "omnivoice",
+    "tts",
+    "vc",
+    "rvc",
+    "applio",
+    "gpt-sovits",
+    "fish-speech",
+    "voice-changer",
+    "asr",
+    "bilingual"
+  ],
+  "license": "Apache-2.0",
+  "repository": "https://github.com/changtianyise12oj/ObliviousMic-OmniVoice",
+  "framework": {
+    "min": "0.3.0rc1",
+    "max_exclusive": "1.0.0"
+  },
+  "platforms": [
+    "any"
+  ],
+  "architectures": [
+    "any"
+  ],
+  "installation": {
+    "direct": true
+  },
+  "api": {
+    "min": "1.0",
+    "max_exclusive": "2.0"
+  },
+  "runtime": {
+    "kind": "python",
+    "entrypoint": "runtime:OmniVoiceModule"
+  },
+  "ports": {
+    "inputs": [
+      {
+        "id": "audio",
+        "kind": "audio",
+        "sample_rates": [
+          16000,
+          48000
+        ],
+        "channels": [
+          1,
+          2
+        ],
+        "sample_format": "f32_interleaved"
+      },
+      {
+        "id": "text",
+        "kind": "metadata",
+        "metadata_schema": "org.obliviousmic.text.v1",
+        "schema_version": 1,
+        "optional": true
+      },
+      {
+        "id": "asr_text",
+        "kind": "metadata",
+        "metadata_schema": "org.obliviousmic.text.v1",
+        "schema_version": 1,
+        "optional": true
+      }
+    ],
+    "outputs": [
+      {
+        "id": "audio",
+        "kind": "audio",
+        "sample_rates": [
+          16000,
+          48000
+        ],
+        "channels": [
+          1,
+          2
+        ],
+        "sample_format": "f32_interleaved"
+      },
+      {
+        "id": "status_text",
+        "kind": "metadata",
+        "metadata_schema": "org.obliviousmic.text.v1",
+        "schema_version": 1,
+        "optional": true
+      }
+    ]
+  },
+  "processing": {
+    "minimum_block_frames": 1,
+    "preferred_block_frames": 480,
+    "maximum_block_frames": 65536,
+    "realtime_capable": true,
+    "offline_capable": true,
+    "stateful": true,
+    "concurrent_process_calls": false,
+    "allow_partial_eos": true,
+    "max_tail_frames": 480000,
+    "max_flush_calls": 64,
+    "latency_mode": "variable",
+    "maximum_output_frames": 65536,
+    "maximum_pending_frames": 262144
+  },
+  "settings_schema": "settings.schema.json",
+  "actions_schema": "actions.schema.json",
+  "permissions": [],
+  "resources": {
+    "model_assets": []
+  },
+  "dependencies": [],
+  "distribution": {
+    "repository_id": 1478035349,
+    "release_id": 463553516,
+    "asset_id": 813231375,
+    "release": "v1.0.0",
+    "url": "https://github.com/changtianyise12oj/ObliviousMic-OmniVoice/releases/download/v1.0.0/io.github.changtianyise12oj.omnivoice-v1.0.0.obmic.zip",
+    "bytes": 52204,
+    "sha256": "840fc5e0dde99718ebb1d5b518404d9e4114aad4d07371ae0635f1b232d49e29"
+  }
+}
