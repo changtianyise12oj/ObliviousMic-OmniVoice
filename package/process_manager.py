@@ -233,6 +233,7 @@ class ProcessManager:
         poll_interval_s: float = 0.25,
     ) -> None:
         self._lock = threading.RLock()
+        self._policy_lock = threading.Lock()
         self._services: dict[str, _ServiceRecord] = {}
         self._job = Win32JobObject()
         self._on_event = on_event
@@ -279,9 +280,8 @@ class ProcessManager:
             self._thread.start()
 
     def state_of(self, name: str) -> BackendState:
-        with self._lock:
-            rec = self._services.get(name)
-            return rec.state if rec else BackendState.STOPPED
+        rec = self._services.get(name)
+        return rec.state if rec else BackendState.STOPPED
 
     def state_code_of(self, name: str) -> int:
         return STATE_CODES.get(self.state_of(name), 0)
@@ -290,9 +290,8 @@ class ProcessManager:
         return self.state_of(name) == BackendState.READY
 
     def is_external_attached(self, name: str) -> bool:
-        with self._lock:
-            rec = self._services.get(name)
-            return bool(rec and rec.state == BackendState.READY and rec.attached_external)
+        rec = self._services.get(name)
+        return bool(rec and rec.state == BackendState.READY and rec.attached_external)
 
     def connection_status(self, name: str) -> str:
         with self._lock:
@@ -308,7 +307,7 @@ class ProcessManager:
             return "stopped"
 
     def idle_seconds(self, now: float | None = None) -> float:
-        with self._lock:
+        with self._policy_lock:
             if self._idle_since is None:
                 return 0.0
             return max(0.0, (time.monotonic() if now is None else now) - self._idle_since)
@@ -326,7 +325,8 @@ class ProcessManager:
         idle_unload_seconds: float,
         unload_now: bool,
     ) -> None:
-        with self._lock:
+        # Uses dedicated micro-lock so real-time audio process() NEVER blocks on supervisor I/O
+        with self._policy_lock:
             prev_unload = self._policy_state.get("unload_now", False)
             self._policy_state.update(
                 {
@@ -347,20 +347,24 @@ class ProcessManager:
 
     def request_service(self, name: str) -> None:
         """Non-blocking hint that a specific backend (vc/tts) is actively needed now."""
-        with self._lock:
+        with self._policy_lock:
             self._idle_since = None
             self._manual_unloaded = False
-            rec = self._services.get(name)
-            if rec is not None:
-                rec.last_probe_at = 0.0
-                if rec.state == BackendState.FAILED:
-                    rec.retries = 0
-                    rec.state = BackendState.STOPPED
-                    rec.next_retry_at = 0.0
+        if self._lock.acquire(blocking=False):
+            try:
+                rec = self._services.get(name)
+                if rec is not None:
+                    rec.last_probe_at = 0.0
+                    if rec.state == BackendState.FAILED:
+                        rec.retries = 0
+                        rec.state = BackendState.STOPPED
+                        rec.next_retry_at = 0.0
+            finally:
+                self._lock.release()
         self._wake_evt.set()
 
     def ensure_started_now(self, name: str, *, force_probe: bool = False) -> bool:
-        """Attach to an existing external service first, or spawn local managed fallback."""
+        """Attach to an existing external service first, or spawn local managed fallback (lock-free I/O)."""
         now = time.monotonic()
         with self._lock:
             rec = self._services.get(name)
@@ -369,27 +373,36 @@ class ProcessManager:
             if rec.state in (BackendState.STARTING, BackendState.READY, BackendState.RELOADING):
                 return True
             if rec.external_only:
-                # External unmanaged server: throttle probes slightly unless forced
                 if not force_probe and rec.last_probe_at and (now - rec.last_probe_at) < 1.5:
                     return False
                 rec.last_probe_at = now
-                if self._probe_safe(rec):
-                    rec.state = BackendState.READY
-                    rec.attached_external = True
-                    rec.last_error = ""
-                    self._emit("backend_ready", name, engine=rec.spec.engine, attached_external=True)
-                    return True
+                probe_rec = rec
+                is_external_only = True
+            else:
+                if rec.next_retry_at and now < rec.next_retry_at:
+                    return False
+                rec.last_probe_at = now
+                probe_rec = rec
+                is_external_only = False
+
+        # Perform network health probe OUTSIDE self._lock so audio threads & readers never stall
+        healthy = self._probe_safe(probe_rec)
+
+        with self._lock:
+            rec = self._services.get(name)
+            if rec is None:
                 return False
-            if rec.next_retry_at and now < rec.next_retry_at:
-                return False
-            # External-first attach (default in auto mode, also avoids port conflict in local_managed)
-            rec.last_probe_at = now
-            if self._probe_safe(rec):
+            if rec.state in (BackendState.STARTING, BackendState.READY, BackendState.RELOADING):
+                return True
+            if healthy:
                 rec.state = BackendState.READY
                 rec.attached_external = True
                 rec.last_error = ""
-                self._emit("backend_ready", name, engine=rec.spec.engine, attached_external=True)
+                engine = rec.spec.engine
+                self._emit("backend_ready", name, engine=engine, attached_external=True)
                 return True
+            if is_external_only:
+                return False
             rec.attached_external = False
             return self._spawn_locked(rec)
 
@@ -494,13 +507,14 @@ class ProcessManager:
         return was_running
 
     def unload_all(self, *, reason: str = "manual") -> int:
+        if reason == "manual":
+            with self._policy_lock:
+                self._manual_unloaded = True
         with self._lock:
             if reason == "game_saver":
                 names = [n for n, rec in self._services.items() if rec.process is not None]
             else:
                 names = list(self._services.keys())
-            if reason == "manual":
-                self._manual_unloaded = True
         stopped = 0
         for name in names:
             if self.stop_service(name, reason=reason):
@@ -512,8 +526,10 @@ class ProcessManager:
     def step_once(self, now: float | None = None) -> None:
         """Execute one deterministic tick of the power policy and health state machine."""
         ts = time.monotonic() if now is None else now
-        with self._lock:
+        with self._policy_lock:
             policy = dict(self._policy_state)
+            manual_unloaded = self._manual_unloaded
+        with self._lock:
             names = list(self._services.keys())
 
         # 1. Explicit immediate unload takes highest priority
@@ -535,9 +551,9 @@ class ProcessManager:
 
         # 2. Power policy evaluation
         if perf == "fast_switch":
-            with self._lock:
+            with self._policy_lock:
                 self._idle_since = None
-            if not self._manual_unloaded:
+            if not manual_unloaded:
                 for name in names:
                     with self._lock:
                         rec = self._services[name]
@@ -552,7 +568,7 @@ class ProcessManager:
         else:  # game_saver
             ai_idle = (not vc_needed) and (not tts_needed)
             if ai_idle:
-                with self._lock:
+                with self._policy_lock:
                     if self._idle_since is None:
                         self._idle_since = ts
                     elapsed = ts - self._idle_since
@@ -571,7 +587,7 @@ class ProcessManager:
                     if any_managed_alive:
                         self.unload_all(reason="game_saver")
             else:
-                with self._lock:
+                with self._policy_lock:
                     self._idle_since = None
                 if vc_needed and "vc" in names and self.state_of("vc") == BackendState.STOPPED:
                     self.ensure_started_now("vc")

@@ -265,3 +265,51 @@ def test_auto_mode_prefers_external_without_killing_and_falls_back_to_local(tmp_
     finally:
         pm_fb.shutdown()
         assert _probe_http(offline_port) is False
+
+
+def test_update_power_inputs_never_blocks_during_slow_health_probe(tmp_path: Path) -> None:
+    import threading
+
+    probe_started = threading.Event()
+    release_probe = threading.Event()
+
+    def slow_probe() -> bool:
+        probe_started.set()
+        release_probe.wait(timeout=2.0)
+        return False
+
+    pm = ProcessManager(log_dir=str(tmp_path / "logs_nonblock"), poll_interval_s=0.05)
+    pm.register(
+        ManagedServiceSpec(
+            name="vc",
+            engine="applio_rvc",
+            command=[],
+            cwd="",
+            health_probe=slow_probe,
+            auto_start=False,
+            connection_mode="external_only",
+        )
+    )
+    try:
+        pm.start_supervisor()
+        assert probe_started.wait(timeout=2.0)
+        t0 = time.perf_counter()
+        for _ in range(50):
+            pm.update_power_inputs(
+                performance_mode="fast_switch",
+                main_mode="passthrough",
+                mute_mode1=False,
+                mute_mode2=False,
+                mute_mode3=False,
+                mode2_active=False,
+                mode3_active=False,
+                idle_unload_seconds=5.0,
+                unload_now=False,
+            )
+            _ = pm.is_ready("vc")
+            _ = pm.state_code_of("vc")
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        assert elapsed_ms < 50.0, f"Audio-thread methods stalled during probe: {elapsed_ms:.2f}ms"
+    finally:
+        release_probe.set()
+        pm.shutdown()

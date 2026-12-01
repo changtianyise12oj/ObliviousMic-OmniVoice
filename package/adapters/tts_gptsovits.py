@@ -34,7 +34,7 @@ class GPTSoVITSTTSAdapter(TTSAdapter):
             conn = http.client.HTTPConnection(host, port, timeout=timeout_s)
         return conn, prefix
 
-    def health_check(self, timeout_s: float = 1.5) -> bool:
+    def health_check(self, timeout_s: float = 0.5) -> bool:
         for path in ("/openapi.json", "/docs", "/"):
             conn = None
             try:
@@ -44,6 +44,8 @@ class GPTSoVITSTTSAdapter(TTSAdapter):
                 resp.read()
                 if resp.status < 500:
                     return True
+            except (ConnectionRefusedError, TimeoutError, OSError):
+                return False
             except Exception:
                 continue
             finally:
