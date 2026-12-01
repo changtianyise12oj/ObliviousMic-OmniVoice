@@ -135,6 +135,7 @@ class OmniVoiceModule:
         self._stream: StreamContext | None = None
         self._in_fmt: AudioFormat | None = None
         self._out_fmt: AudioFormat | None = None
+        self._mon_fmt: AudioFormat | None = None
 
         self._pipeline: DualTrackAudioPipeline | None = None
         self._profiles = ProfileStore()
@@ -246,6 +247,7 @@ class OmniVoiceModule:
         self._settings = dict(settings)
         self._in_fmt = context.inputs.get("audio")
         self._out_fmt = context.outputs.get("audio") or self._in_fmt
+        self._mon_fmt = context.outputs.get("monitor_audio")
         if self._in_fmt is None or self._out_fmt is None:
             raise PublicModuleError("audio_port_missing")
 
@@ -509,6 +511,10 @@ class OmniVoiceModule:
             mute_mode1=bool(cfg.get("mute_mode1", False)),
             mute_mode2=bool(cfg.get("mute_mode2", False)),
             mute_mode3=bool(cfg.get("mute_mode3", False)),
+            monitor_passthrough=bool(cfg.get("monitor_passthrough", False)),
+            monitor_mode1=bool(cfg.get("monitor_mode1", False)),
+            monitor_mode2=bool(cfg.get("monitor_mode2", True)),
+            monitor_mode3=bool(cfg.get("monitor_mode3", False)),
             mode2_mix_strategy=str(cfg.get("mode2_mix_strategy", "mix")),
             duck_gain_db=float(cfg.get("duck_gain_db", -12.0)),
             mode2_gain_db=float(cfg.get("mode2_gain_db", 0.0)),
@@ -575,6 +581,7 @@ class OmniVoiceModule:
         # 3. Audio processing (strictly in-memory ring buffers + soft limiter)
         snap = self._build_snapshot()
         audio_outputs: list[AudioPacket] = []
+        monitor_outputs: list[AudioPacket] = []
         for pkt in bundle.ports.get("audio", ()):
             if not isinstance(pkt, AudioPacket):
                 continue
@@ -592,7 +599,7 @@ class OmniVoiceModule:
             ):
                 self._enqueue_audio_nonblocking(self._asr_in_queue, pkt.samples)
 
-            mixed = self._pipeline.process_frame(pkt.samples, snap)
+            mixed, monitor_mixed = self._pipeline.process_frame_dual(pkt.samples, snap)
             out_pkt = AudioPacket(
                 samples=mixed,
                 format=self._out_fmt,
@@ -603,6 +610,23 @@ class OmniVoiceModule:
                 flags=pkt.flags,
             )
             audio_outputs.append(out_pkt)
+            if self._mon_fmt is not None:
+                mon_samples = (
+                    match_channels(monitor_mixed, self._mon_fmt.channels)
+                    if self._mon_fmt.channels != self._out_fmt.channels
+                    else monitor_mixed
+                )
+                monitor_outputs.append(
+                    AudioPacket(
+                        samples=mon_samples,
+                        format=self._mon_fmt,
+                        media_start=pkt.media_start,
+                        stream_id=pkt.stream_id,
+                        epoch_id=pkt.epoch_id,
+                        sequence=pkt.sequence,
+                        flags=pkt.flags,
+                    )
+                )
 
         # Sync power policy state (pure in-memory lock)
         self._sync_power_policy()
@@ -610,6 +634,8 @@ class OmniVoiceModule:
         out_ports: dict[str, tuple[Any, ...]] = {}
         if audio_outputs:
             out_ports["audio"] = tuple(audio_outputs)
+        if monitor_outputs:
+            out_ports["monitor_audio"] = tuple(monitor_outputs)
 
         # 4. Optional status_text HUD metadata packets
         if cfg.get("emit_status_text", True) and self._status_outbox and self._stream is not None:
@@ -750,6 +776,10 @@ class OmniVoiceModule:
             "mute_mode1": bool(cfg.get("mute_mode1", False)),
             "mute_mode2": bool(cfg.get("mute_mode2", False)),
             "mute_mode3": bool(cfg.get("mute_mode3", False)),
+            "monitor_passthrough": bool(cfg.get("monitor_passthrough", False)),
+            "monitor_mode1": bool(cfg.get("monitor_mode1", False)),
+            "monitor_mode2": bool(cfg.get("monitor_mode2", True)),
+            "monitor_mode3": bool(cfg.get("monitor_mode3", False)),
             "vc_backend_state": pm.state_code_of("vc") if pm else 0,
             "tts_backend_state": pm.state_code_of("tts") if pm else 0,
             "vc_ready": pm.is_ready("vc") if pm else False,
@@ -778,7 +808,7 @@ class OmniVoiceModule:
             return FlushResult(PortBundle(), drained=True)
         snap = self._build_snapshot()
         block = min(4096, self._out_fmt.sample_rate // 10)
-        tail, drained = self._pipeline.flush_tail(block, snap)
+        tail, mon_tail, drained = self._pipeline.flush_tail_dual(block, snap)
         if tail.shape[0] == 0:
             return FlushResult(PortBundle(), drained=True)
         self._last_out_seq += 1
@@ -791,8 +821,25 @@ class OmniVoiceModule:
             sequence=self._last_out_seq,
             flags=frozenset({"eos_tail"}),
         )
+        out_ports: dict[str, tuple[Any, ...]] = {"audio": (pkt,)}
+        if self._mon_fmt is not None:
+            mon_samples = (
+                match_channels(mon_tail, self._mon_fmt.channels)
+                if self._mon_fmt.channels != self._out_fmt.channels
+                else mon_tail
+            )
+            mon_pkt = AudioPacket(
+                samples=mon_samples,
+                format=self._mon_fmt,
+                media_start=self._last_media_time,
+                stream_id=self._stream.stream_id,
+                epoch_id=self._stream.epoch_id,
+                sequence=self._last_out_seq,
+                flags=frozenset({"eos_tail"}),
+            )
+            out_ports["monitor_audio"] = (mon_pkt,)
         self._last_media_time = pkt.media_end
-        return FlushResult(PortBundle({"audio": (pkt,)}), drained=drained)
+        return FlushResult(PortBundle(out_ports), drained=drained)
 
     def reset(self, reason: str) -> None:
         self._mode2_cancel_evt.set()

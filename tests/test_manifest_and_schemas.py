@@ -41,7 +41,14 @@ def test_manifest_and_settings_validate_against_obliviousmic_schemas() -> None:
     assert defaults["mute_mode1"] is False
     assert defaults["mute_mode2"] is False
     assert defaults["mute_mode3"] is False
+    assert defaults["monitor_passthrough"] is False
+    assert defaults["monitor_mode1"] is False
+    assert defaults["monitor_mode2"] is True
+    assert defaults["monitor_mode3"] is False
     assert defaults["performance_mode"] == "fast_switch"
+    out_ports = {p["id"]: p for p in doc["ports"]["outputs"]}
+    assert "monitor_audio" in out_ports
+    assert out_ports["monitor_audio"].get("optional") is True
 
 
 def test_settings_enum_labels_have_bilingual_entries() -> None:
@@ -80,8 +87,8 @@ def test_actions_schema_matches_runtime_handlers() -> None:
         for k, v in settings_schema["properties"].items()
         if all(defs.get(ck) in cv for ck, cv in v.get("visible_when", {}).items())
     ]
-    assert len(default_visible) == 9, (
-        f"Expected ultra-clean 3x3 default grid (9 fields), got {len(default_visible)}: {default_visible}"
+    assert len(default_visible) == 12, (
+        f"Expected clean 4x3 default grid (12 fields), got {len(default_visible)}: {default_visible}"
     )
 
 

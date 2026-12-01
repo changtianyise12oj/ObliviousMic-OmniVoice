@@ -2,7 +2,7 @@
   "schema_version": 1,
   "package_type": "module",
   "module_id": "io.github.changtianyise12oj.omnivoice",
-  "module_version": "1.1.0",
+  "module_version": "1.2.0",
   "name": "OmniVoice Studio",
   "display_names": {
     "zh-CN": "全能声境 · OmniVoice",
@@ -92,6 +92,20 @@
           2
         ],
         "sample_format": "f32_interleaved"
+      },
+      {
+        "id": "monitor_audio",
+        "kind": "audio",
+        "sample_rates": [
+          16000,
+          48000
+        ],
+        "channels": [
+          1,
+          2
+        ],
+        "sample_format": "f32_interleaved",
+        "optional": true
       },
       {
         "id": "status_text",

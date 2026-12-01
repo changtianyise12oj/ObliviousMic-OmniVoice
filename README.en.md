@@ -23,14 +23,16 @@
   - **Mode 1 · Realtime Voice Conversion (`vc`)**: Native low-latency streaming integration with **Applio RVC** (SOLA + Phase Vocoder overlap-add), supporting hot-swapping `.pth` / `.index` voice models and live pitch offset.
   - **Mode 2 · Independent Parallel Manual TTS (`text` port)**: Runs concurrently alongside the main voice track (passthrough, Mode 1 VC, or Mode 3 ASR-TTS). Supports `mix` (simultaneous overlay), `duck` (auto-attenuate main mic), and `solo` (temporarily mute main mic) with output soft-limiting.
   - **Mode 3 · ASR-to-TTS (`asr_tts`)**: Dual-track ASR support — consumes the optional `asr_text` port from official Whisper / ASR API graph nodes, or runs an on-demand built-in energy VAD + OpenAI-compatible `/v1/audio/transcriptions` endpoint (active only when Mode 3 is enabled and unmuted).
-- **3-Way Independent Hot Mute**: `mute_mode1`, `mute_mode2`, and `mute_mode3` operate independently with click-free cosine crossfades (`apply_policy: "hot"`).
+- **3-Way Independent Hot Mute + Isolated Headphone Monitor Port (`monitor_audio`)**:
+  - `mute_mode1`, `mute_mode2`, and `mute_mode3` operate independently with click-free cosine crossfades (`apply_policy: "hot"`).
+  - Optional `monitor_audio` output routes an isolated headphone monitor mix controlled by four independent hot switches: `monitor_passthrough` (default off), `monitor_mode1` (default off), `monitor_mode2` (default on), and `monitor_mode3` (default off), keeping teammates' main output completely echo-free and double-voice-free.
 - **First-Class Engine Support + Extensible Adapters**:
   - **Applio RVC**: Reuses your local Applio Python/CUDA runtime with a bundled lightweight binary streaming worker — no Gradio UI clicks required.
   - **GPT-SoVITS (`api_v2.py`)**: Streaming WAV decoding for low time-to-first-audio and on-demand `/set_gpt_weights` + `/set_sovits_weights` hot-swapping (`v2 / v2Pro / v2ProPlus / v4 / v5`).
   - **Fish Speech (`api_server.py`)**: Zero-shot voice cloning via `/v1/tts`.
   - **Custom HTTP TTS Template**: Connect community engines (CosyVoice, OpenAI-compatible TTS proxies, etc.) without touching module code.
-- **Clean 3×3 Default UI & Hybrid Connection Modes (`connection_mode`)**:
-  - Only **9 essential controls (clean 3×3 grid)** and **1 zero-input diagnostic button** are shown by default; local directories, voice profiles, external URLs, and tuning controls tuck neatly into 2 collapsible drawers.
+- **Clean 4×3 Default UI & Hybrid Connection Modes (`connection_mode`)**:
+  - Only **12 essential controls (clean 4×3 grid including 3-way mutes and 3-way monitor toggles)** and **1 zero-input diagnostic button** are shown by default; local directories, voice profiles, external URLs, and tuning controls tuck neatly into 2 collapsible drawers.
   - **`auto` (Default: External First, Local Fallback)**: Automatically detects and attaches to already-running external RVC / GPT-SoVITS / Fish Speech services (never duplicates ports or kills external servers); seamlessly falls back to local managed subprocesses when no external server is running and local directories are configured.
   - **`external_only` (Thin Adapter Mode)**: Never spawns local subprocesses; connects purely to externally managed servers (see [`examples/launch-backends.example.ps1`](examples/launch-backends.example.ps1)).
   - **`local_managed` (Managed Subprocess & 3A Game VRAM Release)**: Automatically launches windowless local backends (`CREATE_NO_WINDOW`) with Windows Job Object cleanup, supports `fast_switch` (stay warm) and `game_saver` (auto-unload managed backends on idle passthrough to free 100% GPU VRAM), plus an instant hot toggle to release VRAM.

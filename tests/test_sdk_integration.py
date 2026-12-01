@@ -274,12 +274,14 @@ def test_web_service_import_and_graph_validation(tmp_path: Path) -> None:
                     },
                 },
                 {"id": "device_sink_1", "type": "core.device_sink"},
+                {"id": "device_sink_2", "type": "core.device_sink"},
                 {"id": "hud", "type": "core.text_sink"},
             ],
             "edges": [
                 {"from": "capture_1.audio", "to": "omni.audio"},
                 {"from": "kbd.text", "to": "omni.text"},
                 {"from": "omni.audio", "to": "device_sink_1.audio"},
+                {"from": "omni.monitor_audio", "to": "device_sink_2.audio"},
                 {"from": "omni.status_text", "to": "hud.text"},
             ],
         }
