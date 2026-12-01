@@ -237,3 +237,71 @@ def test_builtin_vad_and_openai_asr_adapter() -> None:
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_gptsovits_warmup_and_cold_queue_anti_backlog() -> None:
+    calls: list[str] = []
+
+    class MockWarmupGSV(BaseHTTPRequestHandler):
+        def log_message(self, *a: Any) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            calls.append(self.path.split("?", 1)[0])
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length") or "0")
+            _ = self.rfile.read(length)
+            calls.append("/tts")
+            wav = encode_wav_bytes(np.zeros(800, dtype=np.float32), 32000)
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(wav)))
+            self.end_headers()
+            self.wfile.write(wav)
+
+    srv, url = _start_server(MockWarmupGSV)
+    try:
+        adapter = GPTSoVITSTTSAdapter(url, streaming_mode=2)
+        prof = VoiceProfile(
+            id="demo",
+            tts=TTSProfileConfig(
+                enabled=True,
+                engine="gpt_sovits",
+                gpt_weights="g.ckpt",
+                sovits_weights="s.pth",
+                ref_audio="ref.wav",
+                ref_text="hi",
+            ),
+        )
+        assert adapter.is_warmed_for(prof) is False
+        assert adapter.warmup(prof) is True
+        assert adapter.is_warmed_for(prof) is True
+        assert calls == ["/set_gpt_weights", "/set_sovits_weights", "/tts"]
+
+        # Second warmup for same profile is an instant no-op
+        assert adapter.warmup(prof) is True
+        assert len(calls) == 3
+
+        # Cache reset clears warm flag
+        adapter.reset_weight_cache()
+        assert adapter.is_warmed_for(prof) is False
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    # Verify cold queue retains only latest utterance before warmup completes
+    from package.runtime import OmniVoiceModule
+
+    mod = OmniVoiceModule()
+    mod._settings = {"tts_engine": "gpt_sovits", "tts_queue_max": 8}
+    mod._tts_warming = True
+    for i in range(5):
+        mod._enqueue_text(mod._mode2_text_queue, f"msg-{i}", "zh-CN")
+    assert mod._mode2_text_queue.qsize() == 1
+    latest_text, _, _ = mod._mode2_text_queue.get_nowait()
+    assert latest_text == "msg-4"

@@ -20,8 +20,26 @@ class GPTSoVITSTTSAdapter(TTSAdapter):
         self.base_url = base_url.rstrip("/")
         self.streaming_mode = int(streaming_mode)
         self._lock = threading.Lock()
+        self._warmup_lock = threading.Lock()
         self._loaded_gpt: str = ""
         self._loaded_sovits: str = ""
+        self._warmed_key: tuple[str, str, str] | None = None
+
+    @staticmethod
+    def profile_warmup_key(profile: VoiceProfile | None) -> tuple[str, str, str] | None:
+        if profile is None or not profile.tts.enabled:
+            return None
+        return (
+            str(profile.tts.gpt_weights or ""),
+            str(profile.tts.sovits_weights or ""),
+            str(profile.tts.ref_audio or ""),
+        )
+
+    def is_warmed_for(self, profile: VoiceProfile | None) -> bool:
+        key = self.profile_warmup_key(profile)
+        if key is None:
+            return True
+        return self._warmed_key == key
 
     def _open_conn(self, timeout_s: float) -> tuple[http.client.HTTPConnection, str]:
         parsed = urlparse(self.base_url)
@@ -88,6 +106,76 @@ class GPTSoVITSTTSAdapter(TTSAdapter):
         with self._lock:
             self._loaded_gpt = ""
             self._loaded_sovits = ""
+            self._warmed_key = None
+
+    def warmup(
+        self,
+        profile: VoiceProfile | None,
+        *,
+        cancel_event: threading.Event | None = None,
+        timeout_s: float = 90.0,
+    ) -> bool:
+        """Pre-load GPT/SoVITS weights and trigger a discarded short synthesis to warm CUDA/ref caches."""
+        key = self.profile_warmup_key(profile)
+        if key is None:
+            return True
+        if self._warmed_key == key:
+            return True
+        with self._warmup_lock:
+            if self._warmed_key == key:
+                return True
+            if cancel_event is not None and cancel_event.is_set():
+                return False
+            self._set_weights_if_needed(profile, timeout_s=max(timeout_s, 60.0))
+            if cancel_event is not None and cancel_event.is_set():
+                return False
+            # If ref_audio is configured, run one minimal discarded synthesis so PyTorch/CUDA
+            # kernels and reference prompt features are compiled before the user speaks.
+            if profile is not None and profile.tts.ref_audio:
+                warmup_text = "嗯。" if (profile.tts.target_lang or "zh").lower().startswith("zh") else "ok."
+                payload: dict[str, Any] = {
+                    "text": warmup_text,
+                    "text_lang": (profile.tts.target_lang or "zh").lower(),
+                    "ref_audio_path": profile.tts.ref_audio,
+                    "prompt_text": profile.tts.ref_text or "",
+                    "prompt_lang": (profile.tts.ref_lang or "zh").lower(),
+                    "top_k": 5,
+                    "top_p": 1.0,
+                    "temperature": 1.0,
+                    "text_split_method": profile.tts.text_split_method or "cut5",
+                    "speed_factor": float(profile.tts.speed),
+                    "media_type": "wav",
+                    "streaming_mode": 2 if self.streaming_mode > 0 else False,
+                }
+                body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                conn, prefix = self._open_conn(max(timeout_s, 60.0))
+                try:
+                    conn.request(
+                        "POST",
+                        f"{prefix}/tts",
+                        body=body_bytes,
+                        headers={"Content-Type": "application/json; charset=utf-8"},
+                    )
+                    resp = conn.getresponse()
+                    if resp.status != 200:
+                        err_body = resp.read()
+                        raise AdapterError(
+                            "gptsovits_warmup_error",
+                            f"HTTP {resp.status}: {err_body[:200]!r}",
+                        )
+                    # Read just enough to confirm inference started and produced audio header/samples.
+                    _ = resp.read(4096)
+                except AdapterError:
+                    raise
+                except Exception as exc:
+                    raise AdapterError("gptsovits_warmup_failed", str(exc)) from exc
+                finally:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+            self._warmed_key = key
+            return True
 
     def synthesize_stream(
         self,
@@ -151,6 +239,7 @@ class GPTSoVITSTTSAdapter(TTSAdapter):
                         break
                     decoded = decoder.feed(chunk)
                     if decoded is not None:
+                        self._warmed_key = self.profile_warmup_key(profile)
                         yield decoded
             else:
                 raw = resp.read()
@@ -158,6 +247,7 @@ class GPTSoVITSTTSAdapter(TTSAdapter):
                     return
                 pcm, sr = decode_wav_bytes(raw)
                 if pcm.shape[0] > 0:
+                    self._warmed_key = self.profile_warmup_key(profile)
                     yield pcm, sr
         except AdapterError:
             raise

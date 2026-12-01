@@ -154,12 +154,13 @@ class OmniVoiceModule:
 
         self._vc_in_queue: queue.Queue[np.ndarray] = queue.Queue(maxsize=32)
         self._asr_in_queue: queue.Queue[np.ndarray] = queue.Queue(maxsize=64)
-        self._mode2_text_queue: queue.Queue[tuple[str, str]] = queue.Queue(maxsize=64)
-        self._mode3_text_queue: queue.Queue[tuple[str, str]] = queue.Queue(maxsize=64)
+        self._mode2_text_queue: queue.Queue[tuple[str, str, float]] = queue.Queue(maxsize=64)
+        self._mode3_text_queue: queue.Queue[tuple[str, str, float]] = queue.Queue(maxsize=64)
         self._status_outbox: deque[str] = deque(maxlen=32)
 
         self._stop_workers = threading.Event()
         self._reload_profiles_evt = threading.Event()
+        self._tts_warmup_evt = threading.Event()
         self._mode2_cancel_evt = threading.Event()
         self._mode3_cancel_evt = threading.Event()
         self._workers: list[threading.Thread] = []
@@ -172,6 +173,8 @@ class OmniVoiceModule:
         self._last_error_code: str | None = None
         self._mode2_synthesizing = False
         self._mode3_synthesizing = False
+        self._tts_warming = False
+        self._tts_warmup_failed_key: tuple[str, str, str] | None = None
         self._disposed = False
 
     @staticmethod
@@ -458,6 +461,7 @@ class OmniVoiceModule:
         pipe = self._pipeline
         mode2_active = bool(
             self._mode2_synthesizing
+            or self._tts_warming
             or not self._mode2_text_queue.empty()
             or (pipe is not None and pipe.mode2_buffer.buffered_frames > 0)
         )
@@ -537,15 +541,56 @@ class OmniVoiceModule:
             vc_ready=vc_ready,
         )
 
-    def _enqueue_text(self, target_queue: queue.Queue[tuple[str, str]], text: str, lang: str) -> None:
-        max_depth = max(1, int(self._settings.get("tts_queue_max", 8)))
+    def _target_tts_warmup_profile(self) -> Any:
+        cfg = self._settings
+        if str(cfg.get("main_mode", "passthrough")) == "asr_tts":
+            return self._profiles.resolve_tts_profile(
+                str(cfg.get("mode3_voice", "")),
+                fallback_id=str(cfg.get("mode2_voice", "")),
+            )
+        return self._profiles.resolve_tts_profile(str(cfg.get("mode2_voice", "")))
+
+    def _is_tts_warm_ready(self) -> bool:
+        pm = self._process_mgr
+        if pm is not None and not pm.is_ready("tts"):
+            return False
+        if self._tts_warming:
+            return False
+        prof = self._target_tts_warmup_profile()
+        engine = (
+            prof.tts.engine
+            if (prof is not None and prof.tts.enabled)
+            else str(self._settings.get("tts_engine", "gpt_sovits"))
+        )
+        if engine != "gpt_sovits":
+            return True
+        adapter = self._tts_adapters.get("gpt_sovits")
+        if not isinstance(adapter, GPTSoVITSTTSAdapter):
+            return True
+        key = adapter.profile_warmup_key(prof)
+        if key is None:
+            return True
+        if self._tts_warmup_failed_key == key:
+            return True
+        return adapter.is_warmed_for(prof)
+
+    def _enqueue_text(
+        self,
+        target_queue: queue.Queue[tuple[str, str, float]],
+        text: str,
+        lang: str,
+    ) -> None:
+        # While TTS is still cold-starting or warming weights, keep only the latest
+        # utterance so queued messages do not burst out all at once upon readiness.
+        warm_ready = self._is_tts_warm_ready()
+        max_depth = max(1, int(self._settings.get("tts_queue_max", 8))) if warm_ready else 1
         while target_queue.qsize() >= max_depth:
             try:
                 target_queue.get_nowait()
             except queue.Empty:
                 break
         try:
-            target_queue.put_nowait((text, lang))
+            target_queue.put_nowait((text, lang, time.monotonic()))
         except queue.Full:
             pass
 
@@ -743,6 +788,9 @@ class OmniVoiceModule:
                 prof = self._profiles.get(vid) if vid else None
                 label = prof.label(self._lang()) if prof else (vid or "auto")
                 self._push_status("status_voice_switched", track=t(track_key, self._lang()), voice=label)
+                if field_name in ("mode2_voice", "mode3_voice"):
+                    self._tts_warmup_failed_key = None
+                    self._tts_warmup_evt.set()
 
         if any(
             k in change
@@ -816,7 +864,8 @@ class OmniVoiceModule:
             "vc_backend_state": pm.state_code_of("vc") if pm else 0,
             "tts_backend_state": pm.state_code_of("tts") if pm else 0,
             "vc_ready": pm.is_ready("vc") if pm else False,
-            "tts_ready": pm.is_ready("tts") if pm else False,
+            "tts_ready": self._is_tts_warm_ready() if pm else False,
+            "tts_warming": bool(self._tts_warming),
             "vc_external_attached": pm.is_external_attached("vc") if pm else False,
             "tts_external_attached": pm.is_external_attached("tts") if pm else False,
             "mode2_queue_depth": int(self._mode2_text_queue.qsize()),
@@ -845,10 +894,14 @@ class OmniVoiceModule:
             code = pm.state_code_of(service_key) if pm else 0
             external = pm.is_external_attached(service_key) if pm else False
             if code == 2:
-                state = "ready"
-                suffix = f" · {round(latency_ms)}ms" if latency_ms > 0 else ""
-                zh_text = ("外部就绪" if external else "就绪") + suffix
-                en_text = ("External" if external else "Ready") + suffix
+                if service_key == "tts" and not self._is_tts_warm_ready():
+                    state = "starting"
+                    zh_text, en_text = "预热权重中", "Warming up"
+                else:
+                    state = "ready"
+                    suffix = f" · {round(latency_ms)}ms" if latency_ms > 0 else ""
+                    zh_text = ("外部就绪" if external else "就绪") + suffix
+                    en_text = ("External" if external else "Ready") + suffix
             elif code == 1:
                 state = "starting"
                 zh_text, en_text = "启动中", "Starting"
@@ -1211,15 +1264,54 @@ class OmniVoiceModule:
     # Background worker loops (NEVER run on process() / device callback)
     # ------------------------------------------------------------------
 
+    def _maybe_warmup_tts(self) -> None:
+        pm = self._process_mgr
+        if pm is None or self._stop_workers.is_set():
+            return
+        adapter = self._tts_adapters.get("gpt_sovits")
+        if not isinstance(adapter, GPTSoVITSTTSAdapter):
+            return
+        if not pm.is_ready("tts"):
+            adapter.reset_weight_cache()
+            self._tts_warmup_failed_key = None
+            return
+        cfg = self._settings
+        if bool(cfg.get("unload_backends_now", False)):
+            return
+        if self._mode2_synthesizing or self._mode3_synthesizing:
+            return
+        prof = self._target_tts_warmup_profile()
+        if prof is None or not prof.tts.enabled or prof.tts.engine != "gpt_sovits":
+            return
+        key = adapter.profile_warmup_key(prof)
+        if key is None or adapter.is_warmed_for(prof) or self._tts_warmup_failed_key == key:
+            return
+        self._tts_warming = True
+        self._sync_power_policy()
+        try:
+            timeout_s = max(float(cfg.get("backend_startup_timeout_s", 120.0)), 90.0)
+            adapter.warmup(prof, cancel_event=self._stop_workers, timeout_s=timeout_s)
+            self._tts_warmup_failed_key = None
+        except Exception:
+            self._tts_warmup_failed_key = key
+        finally:
+            self._tts_warming = False
+            self._sync_power_policy()
+
     def _control_worker_loop(self) -> None:
         while not self._stop_workers.is_set():
-            if self._reload_profiles_evt.wait(timeout=0.3):
+            woke_reload = self._reload_profiles_evt.wait(timeout=0.3)
+            if woke_reload:
                 self._reload_profiles_evt.clear()
                 ok, err = self._profiles.load_from_settings(self._settings)
                 if ok:
+                    self._tts_warmup_failed_key = None
                     self._push_status("status_profiles_reloaded", count=len(self._profiles.profiles))
                 elif err:
                     self._last_error_code = "profiles_load_failed"
+            if self._tts_warmup_evt.is_set():
+                self._tts_warmup_evt.clear()
+            self._maybe_warmup_tts()
 
     def _vc_worker_loop(self) -> None:
         in_sr = self._in_fmt.sample_rate if self._in_fmt else 48000
@@ -1284,7 +1376,7 @@ class OmniVoiceModule:
 
         while not self._stop_workers.is_set():
             try:
-                text, _lang = in_queue.get(timeout=0.1)
+                text, _lang, enqueued_at = in_queue.get(timeout=0.1)
             except queue.Empty:
                 continue
 
@@ -1292,6 +1384,12 @@ class OmniVoiceModule:
             if is_mode2 and cfg.get("mute_mode2", False):
                 continue
             if (not is_mode2) and (cfg.get("mute_mode3", False) or cfg.get("main_mode") != "asr_tts"):
+                continue
+
+            # Drop stale backlog utterances so cold-start delays never trigger a burst of old speech.
+            max_age_s = 25.0 if is_mode2 else 8.0
+            age_s = time.monotonic() - enqueued_at
+            if age_s > max_age_s or (not in_queue.empty() and age_s > (10.0 if is_mode2 else 3.0)):
                 continue
 
             if is_mode2:
@@ -1331,6 +1429,11 @@ class OmniVoiceModule:
                         time.sleep(0.25)
 
                 if cancel_evt.is_set() or self._stop_workers.is_set():
+                    continue
+
+                # Re-check staleness after waiting for backend startup/warmup.
+                post_wait_age = time.monotonic() - enqueued_at
+                if post_wait_age > max_age_s or (not in_queue.empty() and post_wait_age > 3.0):
                     continue
 
                 preview = text.strip()[:40]
