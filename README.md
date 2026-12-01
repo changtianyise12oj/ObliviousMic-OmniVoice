@@ -23,16 +23,16 @@
   - **模式 1 · 实时变声 (`vc`)**：原生对接 **Applio RVC** 本地低延迟流式推理（SOLA + Phase Vocoder 重叠相加），支持运行中热切 `.pth` / `.index` 音色与半音变调。
   - **模式 2 · 独立并行手动 TTS (`text` 端口)**：与主麦通道完全独立并行，说话（原声 / 变声 / 识别转 TTS）的同时可由文字输入触发角色朗读，支持 `mix`（双轨叠加）、`duck`（自动压低主麦）、`solo`（临时静音主麦）三种混音策略与末级软限幅防削波。
   - **模式 3 · 语音识别转 TTS (`asr_tts`)**：双轨兼容，优先直连画布上的官方 Whisper / ASR API 节点（`asr_text` 端口），亦支持内置按需能量 VAD + OpenAI 兼容 `/v1/audio/transcriptions` 接口（仅在模式 3 激活且未静音时工作，零后台空转）。
-- **三路独立热静音 + 独立本地耳机监听口 (`monitor_audio`)**：
-  - `mute_mode1`、`mute_mode2`、`mute_mode3` 彼此完全独立，全部支持无爆音淡化热更新（`apply_policy: "hot"`）。
-  - 提供可选音频输出口 `monitor_audio` 专门连接本地耳机监听，支持四路独立耳返热开关：`monitor_passthrough`（原声直通耳返，默认关）、`monitor_mode1`（模式 1 实时变声监听，默认关）、`monitor_mode2`（模式 2 手动 TTS 监听，默认开）、`monitor_mode3`（模式 3 识别转 TTS 监听，默认关），互不干扰队友听感且彻底防重音。
+- **三路独立输入与三路独立音频输出口 + 内置实时 Web 控制台**：
+  - 节点提供 3 个输入口（`audio`、`text`、`asr_text`）与 3 个独立音频输出口（`audio` 主麦/变声、`tts_audio` 模式 2 手动 TTS、`asr_tts_audio` 模式 3 识别转 TTS）加 `status_text` 状态字幕。可在画布为每路单独串接官方「音量调节」，并自由分流给虚拟麦或本地耳机监听（未连接分路口时自动回退单口混音兼容旧图）。
+  - 内置仅监听 `127.0.0.1` 的零依赖深色实时控制台（默认 `http://127.0.0.1:9895`），动态读取 `profiles.json` 生成三路完全独立的中文下拉角色选择器，支持一键热切模式、半音变调、三路静音与快捷打字朗读，无需二次点击保存。
 - **三大主流引擎原生支持 + 可扩展抽象层**：
   - **Applio RVC**：复用本地 Applio 自带 Python/CUDA 环境，内置轻量二进制流式推理 Worker，无需手工打开 Gradio 界面。
   - **GPT-SoVITS (`api_v2.py`)**：支持流式 WAV 分块低首包延迟、`/set_gpt_weights` 与 `/set_sovits_weights` 按需热切权重，兼容 `v2 / v2Pro / v2ProPlus / v4 / v5`。
   - **Fish Speech (`api_server.py`)**：对接 `/v1/tts` 零样本语音克隆。
   - **自定义 HTTP TTS 模板**：支持任意社区引擎（CosyVoice、OpenAI TTS 代理等）。
-- **极简 4×3 默认面板 + 混合双模式连接 (`connection_mode`)**：
-  - 默认界面仅展示 **12 个高频控制项（4×3 整齐网格，含三路静音与三路可选耳返开关）** 与 **1 个零输入一键检测按钮**，本地目录、角色档案、外部地址与高级微调全部收进 2 个可展开抽屉。
+- **极简 3×3 默认面板 + 混合双模式连接 (`connection_mode`)**：
+  - 默认界面仅展示 **9 个高频控制项（3×3 整齐网格）** 与 **2 个零输入一键动作按钮**（打开实时控制台 / 检测服务与角色状态），本地目录、角色档案、外部地址与高级微调全部收进 2 个可展开抽屉。
   - **`auto`（默认：外部优先，本地回退）**：优先探测并直连你本机或远程已经运行中的 RVC / GPT-SoVITS / Fish Speech 服务（绝不重复抢端口、绝不误杀外部进程）；未检测到运行中的外部服务且配置了本地目录时，自动回退到本地后台托管模式。
   - **`external_only`（纯外部薄 Adapter）**：绝不拉起本地子进程，轻量直连外部服务（可配合 [`examples/launch-backends.example.ps1`](examples/launch-backends.example.ps1) 或官方启动器使用）。
   - **`local_managed`（全自动本地托管 + 3A 游戏显存释放）**：后台无黑框自动拉起引擎，退出时通过 Windows Job Object 回收进程树；支持 `fast_switch`（常驻秒切）与 `game_saver`（切回原声空闲后自动卸载受管进程释放 100% 显存），并提供实时热开关「立即释放显存」。

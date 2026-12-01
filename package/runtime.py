@@ -7,6 +7,7 @@ import os
 import queue
 import threading
 import time
+import webbrowser
 from collections import deque
 from fractions import Fraction
 from pathlib import Path
@@ -32,6 +33,7 @@ from .adapters.tts_gptsovits import GPTSoVITSTTSAdapter
 from .adapters.tts_http_custom import CustomHTTPTTSAdapter
 from .adapters.vc_applio import ApplioVCAdapter
 from .audio_pipeline import DualTrackAudioPipeline, PipelineSnapshot, match_channels
+from .console_server import CONSOLE_HOT_FIELDS, LocalConsoleServer
 from .i18n import resolve_language, t
 from .process_manager import (
     BackendState,
@@ -135,11 +137,13 @@ class OmniVoiceModule:
         self._stream: StreamContext | None = None
         self._in_fmt: AudioFormat | None = None
         self._out_fmt: AudioFormat | None = None
-        self._mon_fmt: AudioFormat | None = None
+        self._tts_out_fmt: AudioFormat | None = None
+        self._asr_tts_out_fmt: AudioFormat | None = None
 
         self._pipeline: DualTrackAudioPipeline | None = None
         self._profiles = ProfileStore()
         self._process_mgr: ProcessManager | None = None
+        self._console: LocalConsoleServer | None = None
         self._vc_adapter: VCAdapter | None = None
         self._tts_adapters: dict[str, TTSAdapter] = {}
         self._asr_adapter: OpenAICompatibleASRAdapter | None = None
@@ -247,7 +251,8 @@ class OmniVoiceModule:
         self._settings = dict(settings)
         self._in_fmt = context.inputs.get("audio")
         self._out_fmt = context.outputs.get("audio") or self._in_fmt
-        self._mon_fmt = context.outputs.get("monitor_audio")
+        self._tts_out_fmt = context.outputs.get("tts_audio")
+        self._asr_tts_out_fmt = context.outputs.get("asr_tts_audio")
         if self._in_fmt is None or self._out_fmt is None:
             raise PublicModuleError("audio_port_missing")
 
@@ -269,6 +274,18 @@ class OmniVoiceModule:
         # Configure engine adapters & ProcessManager
         self._setup_adapters_and_processes()
         self._sync_power_policy()
+
+        # Start optional loopback-only real-time web console (127.0.0.1 only)
+        if bool(self._settings.get("console_enabled", True)):
+            self._console = LocalConsoleServer(
+                port=int(self._settings.get("console_port", 9895)),
+                get_state=self.console_state,
+                apply_update=self.apply_console_update,
+                enqueue_speak=self.enqueue_manual_tts,
+                reload_profiles=self.reload_profiles_now,
+                unload_now=self.console_unload_now,
+            )
+            self._console.start()
 
         with _ACTIVE_LOCK:
             _ACTIVE_INSTANCES.add(self)
@@ -511,10 +528,6 @@ class OmniVoiceModule:
             mute_mode1=bool(cfg.get("mute_mode1", False)),
             mute_mode2=bool(cfg.get("mute_mode2", False)),
             mute_mode3=bool(cfg.get("mute_mode3", False)),
-            monitor_passthrough=bool(cfg.get("monitor_passthrough", False)),
-            monitor_mode1=bool(cfg.get("monitor_mode1", False)),
-            monitor_mode2=bool(cfg.get("monitor_mode2", True)),
-            monitor_mode3=bool(cfg.get("monitor_mode3", False)),
             mode2_mix_strategy=str(cfg.get("mode2_mix_strategy", "mix")),
             duck_gain_db=float(cfg.get("duck_gain_db", -12.0)),
             mode2_gain_db=float(cfg.get("mode2_gain_db", 0.0)),
@@ -581,7 +594,10 @@ class OmniVoiceModule:
         # 3. Audio processing (strictly in-memory ring buffers + soft limiter)
         snap = self._build_snapshot()
         audio_outputs: list[AudioPacket] = []
-        monitor_outputs: list[AudioPacket] = []
+        tts_outputs: list[AudioPacket] = []
+        asr_tts_outputs: list[AudioPacket] = []
+        split_m2 = self._tts_out_fmt is not None
+        split_m3 = self._asr_tts_out_fmt is not None
         for pkt in bundle.ports.get("audio", ()):
             if not isinstance(pkt, AudioPacket):
                 continue
@@ -599,9 +615,11 @@ class OmniVoiceModule:
             ):
                 self._enqueue_audio_nonblocking(self._asr_in_queue, pkt.samples)
 
-            mixed, monitor_mixed = self._pipeline.process_frame_dual(pkt.samples, snap)
+            main_mixed, tts_mixed, asr_tts_mixed = self._pipeline.process_frame_split(
+                pkt.samples, snap, split_mode2=split_m2, split_mode3=split_m3
+            )
             out_pkt = AudioPacket(
-                samples=mixed,
+                samples=main_mixed,
                 format=self._out_fmt,
                 media_start=pkt.media_start,
                 stream_id=pkt.stream_id,
@@ -610,16 +628,33 @@ class OmniVoiceModule:
                 flags=pkt.flags,
             )
             audio_outputs.append(out_pkt)
-            if self._mon_fmt is not None:
-                mon_samples = (
-                    match_channels(monitor_mixed, self._mon_fmt.channels)
-                    if self._mon_fmt.channels != self._out_fmt.channels
-                    else monitor_mixed
+            if self._tts_out_fmt is not None:
+                tts_samples = (
+                    match_channels(tts_mixed, self._tts_out_fmt.channels)
+                    if self._tts_out_fmt.channels != self._out_fmt.channels
+                    else tts_mixed
                 )
-                monitor_outputs.append(
+                tts_outputs.append(
                     AudioPacket(
-                        samples=mon_samples,
-                        format=self._mon_fmt,
+                        samples=tts_samples,
+                        format=self._tts_out_fmt,
+                        media_start=pkt.media_start,
+                        stream_id=pkt.stream_id,
+                        epoch_id=pkt.epoch_id,
+                        sequence=pkt.sequence,
+                        flags=pkt.flags,
+                    )
+                )
+            if self._asr_tts_out_fmt is not None:
+                asr_samples = (
+                    match_channels(asr_tts_mixed, self._asr_tts_out_fmt.channels)
+                    if self._asr_tts_out_fmt.channels != self._out_fmt.channels
+                    else asr_tts_mixed
+                )
+                asr_tts_outputs.append(
+                    AudioPacket(
+                        samples=asr_samples,
+                        format=self._asr_tts_out_fmt,
                         media_start=pkt.media_start,
                         stream_id=pkt.stream_id,
                         epoch_id=pkt.epoch_id,
@@ -634,8 +669,10 @@ class OmniVoiceModule:
         out_ports: dict[str, tuple[Any, ...]] = {}
         if audio_outputs:
             out_ports["audio"] = tuple(audio_outputs)
-        if monitor_outputs:
-            out_ports["monitor_audio"] = tuple(monitor_outputs)
+        if tts_outputs:
+            out_ports["tts_audio"] = tuple(tts_outputs)
+        if asr_tts_outputs:
+            out_ports["asr_tts_audio"] = tuple(asr_tts_outputs)
 
         # 4. Optional status_text HUD metadata packets
         if cfg.get("emit_status_text", True) and self._status_outbox and self._stream is not None:
@@ -776,10 +813,6 @@ class OmniVoiceModule:
             "mute_mode1": bool(cfg.get("mute_mode1", False)),
             "mute_mode2": bool(cfg.get("mute_mode2", False)),
             "mute_mode3": bool(cfg.get("mute_mode3", False)),
-            "monitor_passthrough": bool(cfg.get("monitor_passthrough", False)),
-            "monitor_mode1": bool(cfg.get("monitor_mode1", False)),
-            "monitor_mode2": bool(cfg.get("monitor_mode2", True)),
-            "monitor_mode3": bool(cfg.get("monitor_mode3", False)),
             "vc_backend_state": pm.state_code_of("vc") if pm else 0,
             "tts_backend_state": pm.state_code_of("tts") if pm else 0,
             "vc_ready": pm.is_ready("vc") if pm else False,
@@ -808,7 +841,11 @@ class OmniVoiceModule:
             return FlushResult(PortBundle(), drained=True)
         snap = self._build_snapshot()
         block = min(4096, self._out_fmt.sample_rate // 10)
-        tail, mon_tail, drained = self._pipeline.flush_tail_dual(block, snap)
+        split_m2 = self._tts_out_fmt is not None
+        split_m3 = self._asr_tts_out_fmt is not None
+        tail, tts_tail, asr_tail, drained = self._pipeline.flush_tail_split(
+            block, snap, split_mode2=split_m2, split_mode3=split_m3
+        )
         if tail.shape[0] == 0:
             return FlushResult(PortBundle(), drained=True)
         self._last_out_seq += 1
@@ -822,22 +859,40 @@ class OmniVoiceModule:
             flags=frozenset({"eos_tail"}),
         )
         out_ports: dict[str, tuple[Any, ...]] = {"audio": (pkt,)}
-        if self._mon_fmt is not None:
-            mon_samples = (
-                match_channels(mon_tail, self._mon_fmt.channels)
-                if self._mon_fmt.channels != self._out_fmt.channels
-                else mon_tail
+        if self._tts_out_fmt is not None:
+            tts_samples = (
+                match_channels(tts_tail, self._tts_out_fmt.channels)
+                if self._tts_out_fmt.channels != self._out_fmt.channels
+                else tts_tail
             )
-            mon_pkt = AudioPacket(
-                samples=mon_samples,
-                format=self._mon_fmt,
-                media_start=self._last_media_time,
-                stream_id=self._stream.stream_id,
-                epoch_id=self._stream.epoch_id,
-                sequence=self._last_out_seq,
-                flags=frozenset({"eos_tail"}),
+            out_ports["tts_audio"] = (
+                AudioPacket(
+                    samples=tts_samples,
+                    format=self._tts_out_fmt,
+                    media_start=self._last_media_time,
+                    stream_id=self._stream.stream_id,
+                    epoch_id=self._stream.epoch_id,
+                    sequence=self._last_out_seq,
+                    flags=frozenset({"eos_tail"}),
+                ),
             )
-            out_ports["monitor_audio"] = (mon_pkt,)
+        if self._asr_tts_out_fmt is not None:
+            asr_samples = (
+                match_channels(asr_tail, self._asr_tts_out_fmt.channels)
+                if self._asr_tts_out_fmt.channels != self._out_fmt.channels
+                else asr_tail
+            )
+            out_ports["asr_tts_audio"] = (
+                AudioPacket(
+                    samples=asr_samples,
+                    format=self._asr_tts_out_fmt,
+                    media_start=self._last_media_time,
+                    stream_id=self._stream.stream_id,
+                    epoch_id=self._stream.epoch_id,
+                    sequence=self._last_out_seq,
+                    flags=frozenset({"eos_tail"}),
+                ),
+            )
         self._last_media_time = pkt.media_end
         return FlushResult(PortBundle(out_ports), drained=drained)
 
@@ -885,6 +940,47 @@ class OmniVoiceModule:
             return self._process_mgr.unload_all(reason="manual")
         return 0
 
+    def console_state(self) -> dict[str, Any]:
+        """Sanitized live state snapshot for the local loopback console (never exposes secrets)."""
+        cfg = dict(self._settings)
+        safe_settings = {k: cfg[k] for k in CONSOLE_HOT_FIELDS if k in cfg}
+        safe_settings["connection_mode"] = str(cfg.get("connection_mode", "auto"))
+        return {
+            "ok": True,
+            "console_url": self._console.url if self._console else "",
+            "settings": safe_settings,
+            "monitor": self.report_monitor(),
+            "profiles": self._profiles.inspect_profiles(language=self._lang()),
+        }
+
+    def apply_console_update(self, change: dict[str, Any]) -> dict[str, Any]:
+        filtered = {k: v for k, v in change.items() if k in CONSOLE_HOT_FIELDS}
+        if filtered:
+            self.update_parameters(filtered)
+        return self.console_state()
+
+    def enqueue_manual_tts(self, text: str) -> bool:
+        cleaned = str(text or "").strip()
+        if not cleaned or bool(self._settings.get("mute_mode2", False)):
+            return False
+        self._mode2_cancel_evt.clear()
+        self._enqueue_text(self._mode2_text_queue, cleaned, self._lang())
+        if self._process_mgr is not None:
+            self._process_mgr.request_service("tts")
+        return True
+
+    def reload_profiles_now(self) -> dict[str, Any]:
+        ok, err = self._profiles.load_from_settings(self._settings)
+        if ok:
+            self._push_status("status_profiles_reloaded", count=len(self._profiles.profiles))
+        elif err:
+            self._last_error_code = "profiles_load_failed"
+        return self.console_state()
+
+    def console_unload_now(self) -> dict[str, Any]:
+        self.force_unload_backends()
+        return self.console_state()
+
     def _cleanup_runtime(self) -> None:
         self._stop_workers.set()
         self._mode2_cancel_evt.set()
@@ -893,6 +989,9 @@ class OmniVoiceModule:
             if w.is_alive():
                 w.join(timeout=2.0)
         self._workers.clear()
+        if self._console is not None:
+            self._console.stop()
+            self._console = None
         if self._process_mgr is not None:
             self._process_mgr.shutdown()
             self._process_mgr = None
@@ -1171,6 +1270,36 @@ def _resolve_action_settings(context: Any, args: dict[str, Any]) -> dict[str, An
     if isinstance(args, dict):
         merged.update({k: v for k, v in args.items() if v is not None})
     return merged
+
+
+def action_open_console(context: Any, args: dict[str, Any]) -> dict[str, Any]:
+    cfg = _resolve_action_settings(context, args)
+    with _ACTIVE_LOCK:
+        active = next(iter(_ACTIVE_INSTANCES), None)
+    url = ""
+    if active is not None and active._console is not None and active._console.url:
+        url = active._console.url
+    else:
+        port = int(cfg.get("console_port", 9895))
+        url = f"http://127.0.0.1:{port}"
+    opened = False
+    try:
+        opened = bool(webbrowser.open(url))
+    except Exception:
+        opened = False
+    running = bool(active is not None and active._console is not None and active._console.url)
+    msg = (
+        f"已打开实时控制台：{url}"
+        if running
+        else f"控制台地址：{url}（请先在「处理图」应用包含全能声境的流程图，再刷新该页面）"
+    )
+    return {
+        "ok": True,
+        "running": running,
+        "opened_browser": opened,
+        "console_url": url,
+        "message": msg,
+    }
 
 
 def action_check_backends(context: Any, args: dict[str, Any]) -> dict[str, Any]:

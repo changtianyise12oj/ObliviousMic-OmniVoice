@@ -41,14 +41,13 @@ def test_manifest_and_settings_validate_against_obliviousmic_schemas() -> None:
     assert defaults["mute_mode1"] is False
     assert defaults["mute_mode2"] is False
     assert defaults["mute_mode3"] is False
-    assert defaults["monitor_passthrough"] is False
-    assert defaults["monitor_mode1"] is False
-    assert defaults["monitor_mode2"] is True
-    assert defaults["monitor_mode3"] is False
     assert defaults["performance_mode"] == "fast_switch"
+    assert defaults["console_enabled"] is True
+    assert defaults["console_port"] == 9895
     out_ports = {p["id"]: p for p in doc["ports"]["outputs"]}
-    assert "monitor_audio" in out_ports
-    assert out_ports["monitor_audio"].get("optional") is True
+    assert "tts_audio" in out_ports and out_ports["tts_audio"].get("optional") is True
+    assert "asr_tts_audio" in out_ports and out_ports["asr_tts_audio"].get("optional") is True
+    assert "monitor_audio" not in out_ports
 
 
 def test_settings_enum_labels_have_bilingual_entries() -> None:
@@ -66,11 +65,11 @@ def test_actions_schema_matches_runtime_handlers() -> None:
 
     actions_doc = json.loads((PKG / "actions.schema.json").read_text("utf-8"))
     actions = actions_doc["actions"]
-    assert set(actions.keys()) == {"check_backends"}
+    assert set(actions.keys()) == {"open_console", "check_backends"}
     for name, cfg in actions.items():
         handler = getattr(rt, cfg["handler"], None)
         assert callable(handler), f"Missing callable handler for action {name}"
-    assert len(actions["check_backends"]["settings_schema"]["properties"]) == 0
+        assert len(cfg["settings_schema"]["properties"]) == 0
 
     # Verify default settings panel hides all advanced fields behind 2 categorized collapsible drawers
     settings_schema = json.loads((PKG / "settings.schema.json").read_text("utf-8"))
@@ -87,8 +86,8 @@ def test_actions_schema_matches_runtime_handlers() -> None:
         for k, v in settings_schema["properties"].items()
         if all(defs.get(ck) in cv for ck, cv in v.get("visible_when", {}).items())
     ]
-    assert len(default_visible) == 12, (
-        f"Expected clean 4x3 default grid (12 fields), got {len(default_visible)}: {default_visible}"
+    assert len(default_visible) == 9, (
+        f"Expected ultra-clean 3x3 default grid (9 fields), got {len(default_visible)}: {default_visible}"
     )
 
 

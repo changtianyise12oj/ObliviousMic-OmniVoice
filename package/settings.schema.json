@@ -81,27 +81,6 @@
       "apply_policy": "hot",
       "title": "模式 3 静音（识别转 TTS）"
     },
-    "monitor_passthrough": {
-      "type": "boolean",
-      "default": false,
-      "apply_policy": "hot",
-      "title": "监听原声直通（耳返）",
-      "description": "开启后本地耳机可监听原声直通（方便调试降噪/人声分离）"
-    },
-    "monitor_mode1": {
-      "type": "boolean",
-      "default": false,
-      "apply_policy": "hot",
-      "title": "监听模式 1（实时变声）",
-      "description": "开启后本地耳机可实时监听变声效果"
-    },
-    "monitor_mode3": {
-      "type": "boolean",
-      "default": false,
-      "apply_policy": "hot",
-      "title": "监听模式 3（识别转 TTS）",
-      "description": "开启后本地耳机可监听识别转 TTS 播报"
-    },
     "unload_backends_now": {
       "type": "boolean",
       "default": false,
@@ -378,17 +357,6 @@
         "show_advanced_settings": [true]
       }
     },
-    "monitor_mode2": {
-      "type": "boolean",
-      "default": true,
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【监听】模式 2 手动 TTS",
-      "description": "默认开启：手动文字 TTS 输出到 monitor_audio 耳机监听",
-      "visible_when": {
-        "show_advanced_settings": [true]
-      }
-    },
     "duck_gain_db": {
       "type": "number",
       "minimum": -36.0,
@@ -464,6 +432,31 @@
       "visible_when": {
         "show_advanced_settings": [true],
         "vc_engine": ["applio_rvc"]
+      }
+    },
+    "console_enabled": {
+      "type": "boolean",
+      "default": true,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【控制台】启用独立实时控制台",
+      "description": "仅监听 127.0.0.1，支持三路独立中文下拉切角色与即时热切",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
+    },
+    "console_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535,
+      "default": 9895,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【端口】独立实时控制台",
+      "description": "默认打开 http://127.0.0.1:9895",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "console_enabled": [true]
       }
     },
     "applio_device": {

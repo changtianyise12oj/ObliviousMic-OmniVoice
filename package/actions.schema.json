@@ -1,5 +1,15 @@
 {
   "actions": {
+    "open_console": {
+      "label": "打开实时控制台（独立三路中文选角色）",
+      "handler": "action_open_console",
+      "permissions": [],
+      "settings_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      }
+    },
     "check_backends": {
       "label": "一键检测服务与角色状态",
       "handler": "action_check_backends",

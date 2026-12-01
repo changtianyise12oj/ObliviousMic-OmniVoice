@@ -68,7 +68,7 @@ def test_real_plugin_manager_install_and_multiport_flow(tmp_path: Path) -> None:
 
     reg = registry.get("io.github.changtianyise12oj.omnivoice")
     assert reg.manifest.module_id == "io.github.changtianyise12oj.omnivoice"
-    assert len(reg.actions) == 1
+    assert len(reg.actions) == 2
 
     # Prepare local mock TTS profile
     ref_wav = tmp_path / "ref.wav"
@@ -275,13 +275,15 @@ def test_web_service_import_and_graph_validation(tmp_path: Path) -> None:
                 },
                 {"id": "device_sink_1", "type": "core.device_sink"},
                 {"id": "device_sink_2", "type": "core.device_sink"},
+                {"id": "device_sink_3", "type": "core.device_sink"},
                 {"id": "hud", "type": "core.text_sink"},
             ],
             "edges": [
                 {"from": "capture_1.audio", "to": "omni.audio"},
                 {"from": "kbd.text", "to": "omni.text"},
                 {"from": "omni.audio", "to": "device_sink_1.audio"},
-                {"from": "omni.monitor_audio", "to": "device_sink_2.audio"},
+                {"from": "omni.tts_audio", "to": "device_sink_2.audio"},
+                {"from": "omni.asr_tts_audio", "to": "device_sink_3.audio"},
                 {"from": "omni.status_text", "to": "hud.text"},
             ],
         }
@@ -301,4 +303,107 @@ def test_web_service_import_and_graph_validation(tmp_path: Path) -> None:
         assert final_apply["state"] == "completed", final_apply
     finally:
         service.close()
+
+
+def test_local_console_decoupled_voice_switching_and_speak(tmp_path: Path) -> None:
+    import http.client
+    from urllib.parse import urlparse
+    from package.runtime import OmniVoiceModule
+
+    ref_wav = tmp_path / "ref.wav"
+    ref_wav.write_bytes(encode_wav_bytes(np.zeros(1600, dtype=np.float32), 16000))
+    profiles_json = tmp_path / "profiles.json"
+    profiles_json.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "profiles": [
+                    {
+                        "id": "voice_a",
+                        "display_names": {"zh-CN": "示例甲", "en": "Voice A"},
+                        "vc": {"enabled": True, "engine": "applio_rvc", "model_path": str(ref_wav)},
+                        "tts": {"enabled": False},
+                    },
+                    {
+                        "id": "voice_b",
+                        "display_names": {"zh-CN": "示例乙", "en": "Voice B"},
+                        "vc": {"enabled": False},
+                        "tts": {"enabled": True, "engine": "gpt_sovits", "ref_audio": str(ref_wav), "ref_text": "hi"},
+                    },
+                ],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+    mod = OmniVoiceModule()
+    fmt = AudioFormat(48000, 1)
+    try:
+        mod.prepare(
+            PrepareContext(
+                node_instance_id="omni-console-test",
+                inputs={"audio": fmt},
+                outputs={"audio": fmt, "tts_audio": fmt, "asr_tts_audio": fmt},
+                mode="realtime",
+            ),
+            {
+                "vc_engine": "disabled",
+                "tts_engine": "disabled",
+                "profiles_path": str(profiles_json),
+                "console_enabled": True,
+                "console_port": 19895,
+                "fish_api_key": "super-secret-token",
+                "ui_language": "zh-CN",
+            },
+        )
+        assert mod._console is not None and mod._console.url.startswith("http://127.0.0.1:")
+        parsed = urlparse(mod._console.url)
+
+        conn = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=3.0)
+        conn.request("GET", "/")
+        r_html = conn.getresponse()
+        body_html = r_html.read().decode("utf-8")
+        assert r_html.status == 200 and "全能声境" in body_html
+
+        conn.request("GET", "/api/state")
+        r_st = conn.getresponse()
+        st = json.loads(r_st.read().decode("utf-8"))
+        assert r_st.status == 200 and st["ok"] is True
+        assert "fish_api_key" not in st["settings"]
+        assert [p["label"] for p in st["profiles"]] == ["示例甲", "示例乙"]
+
+        # Decoupled live voice update: Mode 1 -> voice_a, Mode 2 -> voice_b, Mode 3 -> 示例乙 (CJK display name!)
+        payload = json.dumps(
+            {
+                "main_mode": "vc",
+                "mode1_voice": "voice_a",
+                "mode2_voice": "voice_b",
+                "mode3_voice": "示例乙",
+                "mode1_pitch_override": 3,
+            },
+            ensure_ascii=False,
+        ).encode("utf-8")
+        conn.request("POST", "/api/update", body=payload, headers={"Content-Type": "application/json"})
+        r_upd = conn.getresponse()
+        upd = json.loads(r_upd.read().decode("utf-8"))
+        assert r_upd.status == 200
+        assert upd["settings"]["main_mode"] == "vc"
+        assert upd["settings"]["mode1_voice"] == "voice_a"
+        assert upd["settings"]["mode2_voice"] == "voice_b"
+        assert mod._profiles.resolve_tts_profile(upd["settings"]["mode3_voice"]).id == "voice_b"
+
+        # Quick manual speak endpoint enqueues text into Mode 2 queue
+        conn.request(
+            "POST",
+            "/api/speak",
+            body=json.dumps({"text": "控制台快捷测试"}, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        r_spk = conn.getresponse()
+        assert r_spk.status == 200 and json.loads(r_spk.read())["ok"] is True
+        assert mod._mode2_text_queue.qsize() == 1
+        conn.close()
+    finally:
+        mod.dispose()
 

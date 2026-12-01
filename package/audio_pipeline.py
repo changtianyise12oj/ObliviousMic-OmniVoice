@@ -209,10 +209,6 @@ class PipelineSnapshot:
     mute_mode1: bool = False
     mute_mode2: bool = False
     mute_mode3: bool = False
-    monitor_passthrough: bool = False
-    monitor_mode1: bool = False
-    monitor_mode2: bool = True
-    monitor_mode3: bool = False
     mode2_mix_strategy: str = "mix"
     duck_gain_db: float = -12.0
     mode2_gain_db: float = 0.0
@@ -223,7 +219,7 @@ class PipelineSnapshot:
 
 
 class DualTrackAudioPipeline:
-    """Lock-free real-time mixer combining main voice track, parallel Mode 2 TTS, and isolated monitor bus."""
+    """Lock-free real-time mixer supporting both single-output mix and 3-way split outputs."""
 
     def __init__(self, sample_rate: int, channels: int) -> None:
         self.sample_rate = int(sample_rate)
@@ -238,10 +234,6 @@ class DualTrackAudioPipeline:
         self._gain_mode2 = SmoothGain(1.0)
         self._gain_mode3 = SmoothGain(1.0)
         self._gain_duck = SmoothGain(1.0)
-        self._mon_gain_pass = SmoothGain(0.0)
-        self._mon_gain_mode1 = SmoothGain(0.0)
-        self._mon_gain_mode2 = SmoothGain(1.0)
-        self._mon_gain_mode3 = SmoothGain(0.0)
         self._prev_mute_mode2 = False
         self._prev_mute_mode3 = False
         self._prev_main_mode = "passthrough"
@@ -264,15 +256,20 @@ class DualTrackAudioPipeline:
     def _ramp_frames(self, crossfade_ms: float) -> int:
         return max(1, int(round(self.sample_rate * max(1.0, crossfade_ms) / 1000.0)))
 
-    def process_frame_dual(
-        self, mic_samples: np.ndarray, snap: PipelineSnapshot
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Process one audio block strictly in memory; returns (main_out, monitor_out)."""
+    def process_frame_split(
+        self,
+        mic_samples: np.ndarray,
+        snap: PipelineSnapshot,
+        *,
+        split_mode2: bool = False,
+        split_mode3: bool = False,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Process one audio block strictly in memory; returns (audio_out, tts_out, asr_tts_out)."""
         mic = match_channels(mic_samples, self.channels)
         frames = mic.shape[0]
         if frames == 0:
             empty = np.zeros((0, self.channels), dtype=np.float32)
-            return empty, empty.copy()
+            return empty, empty.copy(), empty.copy()
 
         ramp = self._ramp_frames(snap.crossfade_ms)
         zeros = np.zeros((frames, self.channels), dtype=np.float32)
@@ -289,33 +286,19 @@ class DualTrackAudioPipeline:
         self._prev_mute_mode3 = snap.mute_mode3
         self._prev_main_mode = snap.main_mode
 
-        # 1. Main track (passthrough / Mode 1 VC / Mode 3 ASR-TTS)
-        mon_pass_src = zeros
-        mon_pass_target = 0.0
-        mon_vc_src = zeros
-        mon_vc_target = 0.0
-        mon_m3_src = zeros
-        mon_m3_target = 0.0
-
+        # 1. Main / Mode 1 / Mode 3 tracks
+        mode3_track = zeros
         if snap.main_mode == "passthrough":
             raw_main = mic
             main_track = self._gain_mode1.apply(raw_main, 0.0 if snap.mute_mode1 else 1.0, ramp)
-            mon_pass_src = mic
-            mon_pass_target = 1.0 if (snap.monitor_passthrough and not snap.mute_mode1) else 0.0
             self.mode3_active = False
         elif snap.main_mode == "vc":
             vc_chunk, vc_valid = self.vc_buffer.pop(frames)
             if vc_valid > 0:
                 raw_main = vc_chunk
-                mon_vc_src = vc_chunk
-                mon_vc_target = 1.0 if (snap.monitor_mode1 and not snap.mute_mode1) else 0.0
             elif not snap.vc_ready:
-                # Safe degradation while backend is waking or failed: keep passthrough alive
                 raw_main = mic
-                mon_pass_src = mic
-                mon_pass_target = 1.0 if (snap.monitor_passthrough and not snap.mute_mode1) else 0.0
             else:
-                # Buffer underrun while VC is ready: output silence smoothly (avoids raw voice leak)
                 raw_main = vc_chunk
             main_track = self._gain_mode1.apply(raw_main, 0.0 if snap.mute_mode1 else 1.0, ramp)
             self.mode3_active = False
@@ -323,9 +306,9 @@ class DualTrackAudioPipeline:
             m3_chunk, m3_valid = self.mode3_buffer.pop(frames)
             self.mode3_active = (m3_valid > 0) and (not snap.mute_mode3)
             m3_target = 0.0 if snap.mute_mode3 else db_to_linear(snap.mode3_gain_db)
-            main_track = self._gain_mode3.apply(m3_chunk, m3_target, ramp)
-            mon_m3_src = m3_chunk
-            mon_m3_target = m3_target if snap.monitor_mode3 else 0.0
+            mode3_track = self._gain_mode3.apply(m3_chunk, m3_target, ramp)
+            # When asr_tts_audio port is connected separately, main audio stays silent in Mode 3
+            main_track = self._gain_mode1.apply(zeros, 0.0, ramp) if split_mode3 else mode3_track
 
         # 2. Independent parallel Mode 2 manual TTS track
         m2_chunk, m2_valid = self.mode2_buffer.pop(frames)
@@ -333,7 +316,7 @@ class DualTrackAudioPipeline:
         m2_target = 0.0 if snap.mute_mode2 else db_to_linear(snap.mode2_gain_db)
         mode2_track = self._gain_mode2.apply(m2_chunk, m2_target, ramp)
 
-        # 3. Concurrent mix strategy (mix / duck / solo) for main output
+        # 3. Concurrent mix strategy (mix / duck / solo)
         if self.mode2_active and snap.mode2_mix_strategy == "duck":
             duck_target = db_to_linear(snap.duck_gain_db)
             self.ducking_active = True
@@ -345,21 +328,17 @@ class DualTrackAudioPipeline:
             self.ducking_active = False
 
         main_ducked = self._gain_duck.apply(main_track, duck_target, ramp)
-        main_out = soft_limit(main_ducked + mode2_track, ceiling=snap.soft_limiter_ceiling)
+        main_sum = main_ducked if split_mode2 else (main_ducked + mode2_track)
 
-        # 4. Isolated local headphone monitor bus (per-mode hot switches)
-        mon_pass = self._mon_gain_pass.apply(mon_pass_src, mon_pass_target, ramp)
-        mon_vc = self._mon_gain_mode1.apply(mon_vc_src, mon_vc_target, ramp)
-        mon_m2 = self._mon_gain_mode2.apply(m2_chunk, m2_target if snap.monitor_mode2 else 0.0, ramp)
-        mon_m3 = self._mon_gain_mode3.apply(mon_m3_src, mon_m3_target, ramp)
-        monitor_out = soft_limit(mon_pass + mon_vc + mon_m2 + mon_m3, ceiling=snap.soft_limiter_ceiling)
-
-        return main_out, monitor_out
+        audio_out = soft_limit(main_sum, ceiling=snap.soft_limiter_ceiling)
+        tts_out = soft_limit(mode2_track, ceiling=snap.soft_limiter_ceiling)
+        asr_tts_out = soft_limit(mode3_track, ceiling=snap.soft_limiter_ceiling)
+        return audio_out, tts_out, asr_tts_out
 
     def process_frame(self, mic_samples: np.ndarray, snap: PipelineSnapshot) -> np.ndarray:
-        """Process one incoming audio block and return main output only (backward-compatible helper)."""
-        main_out, _ = self.process_frame_dual(mic_samples, snap)
-        return main_out
+        """Process one incoming audio block in single-output compatibility mode."""
+        audio_out, _, _ = self.process_frame_split(mic_samples, snap, split_mode2=False, split_mode3=False)
+        return audio_out
 
     def has_tail(self) -> bool:
         return (
@@ -368,10 +347,15 @@ class DualTrackAudioPipeline:
             or self.vc_buffer.buffered_frames > 0
         )
 
-    def flush_tail_dual(
-        self, max_frames: int, snap: PipelineSnapshot
-    ) -> tuple[np.ndarray, np.ndarray, bool]:
-        """Drain remaining buffered audio cleanly on both main and monitor outputs during flush()."""
+    def flush_tail_split(
+        self,
+        max_frames: int,
+        snap: PipelineSnapshot,
+        *,
+        split_mode2: bool = False,
+        split_mode3: bool = False,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, bool]:
+        """Drain remaining buffered audio cleanly across all active audio outputs during flush()."""
         remaining = max(
             self.mode2_buffer.buffered_frames,
             self.mode3_buffer.buffered_frames,
@@ -379,7 +363,7 @@ class DualTrackAudioPipeline:
         )
         if remaining <= 0:
             empty = np.zeros((0, self.channels), dtype=np.float32)
-            return empty, empty.copy(), True
+            return empty, empty.copy(), empty.copy(), True
         take = min(int(max_frames), remaining)
         zeros = np.zeros((take, self.channels), dtype=np.float32)
         flush_snap = PipelineSnapshot(
@@ -387,10 +371,6 @@ class DualTrackAudioPipeline:
             mute_mode1=snap.mute_mode1 or (snap.main_mode == "passthrough"),
             mute_mode2=snap.mute_mode2,
             mute_mode3=snap.mute_mode3,
-            monitor_passthrough=False,
-            monitor_mode1=snap.monitor_mode1,
-            monitor_mode2=snap.monitor_mode2,
-            monitor_mode3=snap.monitor_mode3,
             mode2_mix_strategy=snap.mode2_mix_strategy,
             duck_gain_db=snap.duck_gain_db,
             mode2_gain_db=snap.mode2_gain_db,
@@ -399,13 +379,15 @@ class DualTrackAudioPipeline:
             soft_limiter_ceiling=snap.soft_limiter_ceiling,
             vc_ready=True,
         )
-        main_out, mon_out = self.process_frame_dual(zeros, flush_snap)
-        return main_out, mon_out, not self.has_tail()
+        audio_out, tts_out, asr_tts_out = self.process_frame_split(
+            zeros, flush_snap, split_mode2=split_mode2, split_mode3=split_mode3
+        )
+        return audio_out, tts_out, asr_tts_out, not self.has_tail()
 
     def flush_tail(self, max_frames: int, snap: PipelineSnapshot) -> tuple[np.ndarray, bool]:
         """Drain remaining buffered audio cleanly during EOS flush()."""
-        main_out, _, drained = self.flush_tail_dual(max_frames, snap)
-        return main_out, drained
+        audio_out, _, _, drained = self.flush_tail_split(max_frames, snap, split_mode2=False, split_mode3=False)
+        return audio_out, drained
 
     def reset(self) -> None:
         self.vc_buffer.clear()
@@ -415,10 +397,6 @@ class DualTrackAudioPipeline:
         self._gain_mode2.reset(1.0)
         self._gain_mode3.reset(1.0)
         self._gain_duck.reset(1.0)
-        self._mon_gain_pass.reset(0.0)
-        self._mon_gain_mode1.reset(0.0)
-        self._mon_gain_mode2.reset(1.0)
-        self._mon_gain_mode3.reset(0.0)
         self.mode2_active = False
         self.mode3_active = False
         self.ducking_active = False

@@ -266,7 +266,31 @@ class ProfileStore:
         return True, ""
 
     def get(self, profile_id: str) -> VoiceProfile | None:
-        return self.profiles.get(profile_id.strip()) if profile_id else None
+        if not profile_id:
+            return None
+        key = profile_id.strip()
+        if not key:
+            return None
+        exact = self.profiles.get(key)
+        if exact is not None:
+            return exact
+        # Allow matching by localized display name (exact, case-insensitive, or unique substring)
+        low = key.casefold()
+        for pid in self.order:
+            prof = self.profiles[pid]
+            if pid.casefold() == low:
+                return prof
+            for label in prof.display_names.values():
+                if label.strip().casefold() == low:
+                    return prof
+        partial_hits = [
+            self.profiles[pid]
+            for pid in self.order
+            if any(low in label.casefold() for label in self.profiles[pid].display_names.values())
+        ]
+        if len(partial_hits) == 1:
+            return partial_hits[0]
+        return None
 
     def resolve_vc_profile(self, preferred_id: str) -> VoiceProfile | None:
         if preferred_id:
