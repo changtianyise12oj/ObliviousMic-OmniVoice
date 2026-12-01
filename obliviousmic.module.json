@@ -2,7 +2,7 @@
   "schema_version": 1,
   "package_type": "module",
   "module_id": "io.github.changtianyise12oj.omnivoice",
-  "module_version": "1.0.0",
+  "module_version": "1.0.1",
   "name": "OmniVoice Studio",
   "display_names": {
     "zh-CN": "全能声境 · OmniVoice",
@@ -126,11 +126,11 @@
   "dependencies": [],
   "distribution": {
     "repository_id": 1478035349,
-    "release_id": 463553516,
-    "asset_id": 813231375,
-    "release": "v1.0.0",
-    "url": "https://github.com/changtianyise12oj/ObliviousMic-OmniVoice/releases/download/v1.0.0/io.github.changtianyise12oj.omnivoice-v1.0.0.obmic.zip",
-    "bytes": 52204,
-    "sha256": "840fc5e0dde99718ebb1d5b518404d9e4114aad4d07371ae0635f1b232d49e29"
+    "release_id": 464237395,
+    "asset_id": 815581154,
+    "release": "v1.0.1",
+    "url": "https://github.com/changtianyise12oj/ObliviousMic-OmniVoice/releases/download/v1.0.1/io.github.changtianyise12oj.omnivoice-v1.0.1.obmic.zip",
+    "bytes": 50677,
+    "sha256": "a8ce0fb6b3b9196d309a853cbaffd8221cf9dcc874eb6b97076c23d6099d1913"
   }
 }
