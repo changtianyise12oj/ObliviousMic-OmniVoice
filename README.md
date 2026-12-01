@@ -29,11 +29,11 @@
   - **GPT-SoVITS (`api_v2.py`)**：支持流式 WAV 分块低首包延迟、`/set_gpt_weights` 与 `/set_sovits_weights` 按需热切权重，兼容 `v2 / v2Pro / v2ProPlus / v4 / v5`。
   - **Fish Speech (`api_server.py`)**：对接 `/v1/tts` 零样本语音克隆。
   - **自定义 HTTP TTS 模板**：支持任意社区引擎（CosyVoice、OpenAI TTS 代理等）。
-- **后端进程自动托管 & 3A 游戏显存释放双模式**：
-  - 应用处理图并启动后自动在后台无黑框拉起所需引擎；模块停止或软件退出时通过 Windows Job Object 彻底回收子进程树，绝不残留僵尸进程。
-  - **`fast_switch`（快速切换 · 适合日常开黑）**：引擎常驻显存，切回原声也不卸载，再次切回 AI 模式极速响应。
-  - **`game_saver`（游戏节能 · 适合 3A 大作）**：切回原声空闲超过设定秒数后自动关闭并卸载 AI 子进程，将 **100% GPU 显存与 CPU 算力释放给游戏**；再次切回 AI 模式或发送文本时自动异步重新唤醒，全程原声不断流。
-  - 提供一键热更新开关与 Control Action「立即卸载所有 AI 后端释放显存」。
+- **极简 3×3 默认面板 + 混合双模式连接 (`connection_mode`)**：
+  - 默认界面仅展示 **9 个高频控制项（3×3 整齐网格）** 与 **1 个零输入一键检测按钮**，本地目录、角色档案、外部地址与高级微调全部收进 2 个可展开抽屉。
+  - **`auto`（默认：外部优先，本地回退）**：优先探测并直连你本机或远程已经运行中的 RVC / GPT-SoVITS / Fish Speech 服务（绝不重复抢端口、绝不误杀外部进程）；未检测到运行中的外部服务且配置了本地目录时，自动回退到本地后台托管模式。
+  - **`external_only`（纯外部薄 Adapter）**：绝不拉起本地子进程，轻量直连外部服务（可配合 [`examples/launch-backends.example.ps1`](examples/launch-backends.example.ps1) 或官方启动器使用）。
+  - **`local_managed`（全自动本地托管 + 3A 游戏显存释放）**：后台无黑框自动拉起引擎，退出时通过 Windows Job Object 回收进程树；支持 `fast_switch`（常驻秒切）与 `game_saver`（切回原声空闲后自动卸载受管进程释放 100% 显存），并提供实时热开关「立即释放显存」。
 - **零重型依赖 & 中英双语**：仅依赖 ObliviousMic 本体内置环境（`installation.direct: true`），不向本体 `.venv` 写入任何 PyTorch / CUDA 依赖；支持中英双语面板、路径全自定义（兼容中文路径）。
 
 ---
@@ -110,26 +110,20 @@
 }
 ```
 
-### 2. 在节点参数面板中填写本地引擎目录
+### 2. 连接后端（推荐默认 `auto` 混合模式）
 
 | 配置项 | 说明 |
 | --- | --- |
-| `profiles_path` | 指向你的 `profiles.json` 路径（修改后可通过 `reload_profiles_token` 不停机热重载） |
-| `applio_root_dir` | 本机 Applio RVC 安装目录（自动探测 `runtime/python.exe` 或 `.venv` 并托管流式 Worker） |
-| `gptsovits_root_dir` | 本机 GPT-SoVITS 安装目录（含 `api_v2.py`，自动后台启动并托管） |
-| `fish_root_dir` | 本机 Fish Speech 安装目录（含 `tools/api_server.py`，自动后台启动并托管） |
-| `performance_mode` | `fast_switch`（常驻秒切）或 `game_saver`（切回原声空闲后自动卸载子进程释放显存） |
+| `connection_mode` | 默认 `auto`（优先直连外部运行中的服务，未检测到再回退本地托管）；也可切为 `external_only`（仅连外部）或 `local_managed`（本地托管） |
+| `show_local_managed` | 勾选展开本地引擎目录（`applio_root_dir`、`gptsovits_root_dir`、`fish_root_dir`）、`profiles.json` 与三路音色热切 ID |
+| `show_advanced_settings` | 勾选展开外部服务 URL（`applio_base_url` / `gptsovits_base_url` 等）、混音策略、变调、引擎类型、模式 3 识别与超时微调 |
+| `performance_mode` | `fast_switch`（常驻秒切）或 `game_saver`（切回原声空闲后自动卸载受管子进程释放显存） |
 
-> 如果你更希望手动或远程运行引擎，可将对应 `*_auto_start` 设为 `false`，并在高级设置中填入 `*_base_url`（例如 `http://127.0.0.1:9880`）。
+> 外部直连用户可参考 [`examples/launch-backends.example.ps1`](examples/launch-backends.example.ps1) 一键启停外部 API 服务；若外部 RVC 服务已加载模型，甚至无需配置 `profiles.json` 即可直接变声。
 
-### 3. 内置控制动作（Actions）
+### 3. 一键检测动作（Control Action）
 
-模块提供 4 个控制面动作，可在 ObliviousMic WebUI 中一键执行：
-
-- **检测引擎连通与环境 (`check_backends`)**：检查本地目录、Python 解释器与引擎在线状态。
-- **扫描与校验角色档案 (`scan_profiles`)**：解析 `profiles.json` 并逐一校验模型与参考音频文件是否存在。
-- **测试 TTS 合成发声 (`test_tts`)**：向当前 TTS 后端发送测试文本，返回音频时长与合成耗时。
-- **立即卸载所有 AI 后端释放显存 (`unload_backends`)**：进入大型 3A 游戏前一键秒清显存。
+- **一键检测服务与角色状态 (`check_backends`)**：无需填任何参数，自动读取当前已保存参数，一次性汇报各引擎的实际工作状态（`external_connected` / `local_fallback_ready` / `offline_unconfigured`）以及 `profiles.json` 角色校验结果。
 
 ---
 

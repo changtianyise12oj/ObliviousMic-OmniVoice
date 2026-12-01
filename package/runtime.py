@@ -182,21 +182,22 @@ class OmniVoiceModule:
                 raise PublicModuleError("invalid_custom_tts_headers")
 
         # Ensure locally auto-started services do not collide on identical ports
-        used_ports: dict[int, str] = {}
-        if config.get("vc_engine") == "applio_rvc" and config.get("applio_auto_start", True):
-            p = int(config.get("applio_port", 9890))
-            used_ports[p] = "applio_rvc"
-        tts_eng = config.get("tts_engine")
-        if tts_eng == "gpt_sovits" and config.get("gptsovits_auto_start", True):
-            p = int(config.get("gptsovits_port", 9880))
-            if p in used_ports:
-                raise PublicModuleError("backend_port_conflict")
-            used_ports[p] = "gpt_sovits"
-        if tts_eng == "fish_speech" and config.get("fish_auto_start", True):
-            p = int(config.get("fish_port", 8080))
-            if p in used_ports:
-                raise PublicModuleError("backend_port_conflict")
-            used_ports[p] = "fish_speech"
+        if config.get("connection_mode", "auto") != "external_only":
+            used_ports: dict[int, str] = {}
+            if config.get("vc_engine") == "applio_rvc" and config.get("applio_auto_start", True):
+                p = int(config.get("applio_port", 9890))
+                used_ports[p] = "applio_rvc"
+            tts_eng = config.get("tts_engine")
+            if tts_eng == "gpt_sovits" and config.get("gptsovits_auto_start", True):
+                p = int(config.get("gptsovits_port", 9880))
+                if p in used_ports:
+                    raise PublicModuleError("backend_port_conflict")
+                used_ports[p] = "gpt_sovits"
+            if tts_eng == "fish_speech" and config.get("fish_auto_start", True):
+                p = int(config.get("fish_port", 8080))
+                if p in used_ports:
+                    raise PublicModuleError("backend_port_conflict")
+                used_ports[p] = "fish_speech"
 
     def validate_parameters(self, merged: dict[str, Any]) -> None:
         """Pure hot-parameter validation; never blocks or touches I/O."""
@@ -221,7 +222,10 @@ class OmniVoiceModule:
             self._push_status("status_waking_backend", engine=engine)
         elif event_type == "backend_ready":
             self._last_error_code = None
-            self._push_status("status_backend_ready", engine=engine)
+            if payload.get("attached_external"):
+                self._push_status("status_backend_ready_external", engine=engine)
+            else:
+                self._push_status("status_backend_ready", engine=engine)
         elif event_type == "backend_failed":
             self._last_error_code = "backend_unavailable"
             self._push_status("status_backend_failed", engine=engine)
@@ -277,6 +281,8 @@ class OmniVoiceModule:
             on_event=self._on_process_event,
         )
         startup_timeout = float(cfg.get("backend_startup_timeout_s", 120.0))
+        connection_mode = str(cfg.get("connection_mode", "auto") or "auto")
+        allow_local_spawn = connection_mode != "external_only"
 
         # 1. VC Backend (Applio RVC)
         vc_engine = cfg.get("vc_engine", "applio_rvc")
@@ -292,7 +298,12 @@ class OmniVoiceModule:
             self._vc_adapter = vc_adapter
 
             applio_root = str(cfg.get("applio_root_dir", "")).strip()
-            auto_start = bool(cfg.get("applio_auto_start", True)) and bool(applio_root) and Path(applio_root).is_dir()
+            auto_start = (
+                allow_local_spawn
+                and bool(cfg.get("applio_auto_start", True))
+                and bool(applio_root)
+                and Path(applio_root).is_dir()
+            )
             worker_script = str((Path(__file__).resolve().parent / "workers" / "applio_vc_worker.py").resolve())
             cmd: list[str] = []
             if auto_start:
@@ -319,6 +330,7 @@ class OmniVoiceModule:
                     graceful_stop=vc_adapter.shutdown_remote,
                     startup_timeout_s=startup_timeout,
                     auto_start=auto_start,
+                    connection_mode=connection_mode,
                 )
             )
 
@@ -331,7 +343,12 @@ class OmniVoiceModule:
             if tts_engine == "gpt_sovits" and isinstance(adapter, GPTSoVITSTTSAdapter):
                 gsv_root = str(cfg.get("gptsovits_root_dir", "")).strip()
                 gsv_port = int(cfg.get("gptsovits_port", 9880))
-                auto_start = bool(cfg.get("gptsovits_auto_start", True)) and bool(gsv_root) and Path(gsv_root).is_dir()
+                auto_start = (
+                    allow_local_spawn
+                    and bool(cfg.get("gptsovits_auto_start", True))
+                    and bool(gsv_root)
+                    and Path(gsv_root).is_dir()
+                )
                 cmd = []
                 gsv_env: dict[str, str] = {}
                 if auto_start:
@@ -355,12 +372,18 @@ class OmniVoiceModule:
                         startup_timeout_s=startup_timeout,
                         auto_start=auto_start,
                         env_overrides=gsv_env,
+                        connection_mode=connection_mode,
                     )
                 )
             elif tts_engine == "fish_speech" and isinstance(adapter, FishSpeechTTSAdapter):
                 fish_root = str(cfg.get("fish_root_dir", "")).strip()
                 fish_port = int(cfg.get("fish_port", 8080))
-                auto_start = bool(cfg.get("fish_auto_start", True)) and bool(fish_root) and Path(fish_root).is_dir()
+                auto_start = (
+                    allow_local_spawn
+                    and bool(cfg.get("fish_auto_start", True))
+                    and bool(fish_root)
+                    and Path(fish_root).is_dir()
+                )
                 cmd = []
                 if auto_start:
                     py_exe = detect_engine_python(fish_root, str(cfg.get("fish_python_exe", "")))
@@ -382,6 +405,7 @@ class OmniVoiceModule:
                         graceful_stop=None,
                         startup_timeout_s=startup_timeout,
                         auto_start=auto_start,
+                        connection_mode=connection_mode,
                     )
                 )
 
@@ -730,6 +754,8 @@ class OmniVoiceModule:
             "tts_backend_state": pm.state_code_of("tts") if pm else 0,
             "vc_ready": pm.is_ready("vc") if pm else False,
             "tts_ready": pm.is_ready("tts") if pm else False,
+            "vc_external_attached": pm.is_external_attached("vc") if pm else False,
+            "tts_external_attached": pm.is_external_attached("tts") if pm else False,
             "mode2_queue_depth": int(self._mode2_text_queue.qsize()),
             "mode3_queue_depth": int(self._mode3_text_queue.qsize()),
             "vc_buffered_ms": round(pipe.vc_buffer.buffered_ms(sr), 2) if pipe else 0.0,
@@ -881,7 +907,8 @@ class OmniVoiceModule:
                 continue
 
             prof = self._profiles.resolve_vc_profile(str(cfg.get("mode1_voice", "")))
-            if prof is None:
+            external_vc = bool(self._process_mgr and self._process_mgr.is_external_attached("vc"))
+            if prof is None and not external_vc:
                 continue
 
             try:
@@ -890,7 +917,7 @@ class OmniVoiceModule:
                     in_sr,
                     prof,
                     pitch_offset=int(cfg.get("mode1_pitch_override", 0)),
-                    timeout_s=float(cfg.get("request_timeout_s", 45.0)),
+                    timeout_s=float(cfg.get("request_timeout_s", 60.0)),
                 )
                 self._vc_latency_ms = latency_ms
                 self._last_error_code = None
@@ -1102,7 +1129,17 @@ def _resolve_action_settings(context: Any, args: dict[str, Any]) -> dict[str, An
 def action_check_backends(context: Any, args: dict[str, Any]) -> dict[str, Any]:
     cfg = _resolve_action_settings(context, args)
     lang = resolve_language(cfg.get("ui_language", "auto"))
+    connection_mode = str(cfg.get("connection_mode", "auto") or "auto")
+    allow_local = connection_mode != "external_only"
     checks: dict[str, Any] = {}
+    summary_parts: list[str] = []
+
+    def _effective_mode(online: bool, local_ready: bool) -> str:
+        if online:
+            return "external_connected"
+        if allow_local and local_ready:
+            return "local_fallback_ready"
+        return "offline_unconfigured"
 
     vc_engine = str(cfg.get("vc_engine", "applio_rvc"))
     if vc_engine == "applio_rvc":
@@ -1110,13 +1147,19 @@ def action_check_backends(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         url = _resolve_base_url(cfg.get("applio_base_url", ""), int(cfg.get("applio_port", 9890)))
         py_exe = detect_engine_python(root, str(cfg.get("applio_python_exe", ""))) if root else ""
         adapter = ApplioVCAdapter(url)
+        online = adapter.health_check(timeout_s=1.0)
+        root_ok = bool(root and Path(root).is_dir())
+        py_ok = bool(py_exe and Path(py_exe).is_file())
+        eff = _effective_mode(online, root_ok and py_ok and bool(cfg.get("applio_auto_start", True)))
         checks["applio_rvc"] = {
-            "root_exists": bool(root and Path(root).is_dir()),
-            "python_detected": py_exe,
-            "python_exists": bool(py_exe and Path(py_exe).is_file()),
-            "service_online": adapter.health_check(timeout_s=1.0),
+            "effective_mode": eff,
+            "service_online": online,
             "base_url": url,
+            "root_exists": root_ok,
+            "python_detected": py_exe,
+            "python_exists": py_ok,
         }
+        summary_parts.append(f"RVC={eff}")
 
     tts_engine = str(cfg.get("tts_engine", "gpt_sovits"))
     if tts_engine == "gpt_sovits":
@@ -1124,27 +1167,41 @@ def action_check_backends(context: Any, args: dict[str, Any]) -> dict[str, Any]:
         url = _resolve_base_url(cfg.get("gptsovits_base_url", ""), int(cfg.get("gptsovits_port", 9880)))
         py_exe = detect_engine_python(root, str(cfg.get("gptsovits_python_exe", ""))) if root else ""
         adapter = GPTSoVITSTTSAdapter(url)
+        online = adapter.health_check(timeout_s=1.0)
+        root_ok = bool(root and Path(root).is_dir())
+        api_ok = bool(root and (Path(root) / "api_v2.py").is_file())
+        py_ok = bool(py_exe and Path(py_exe).is_file())
+        eff = _effective_mode(online, root_ok and api_ok and py_ok and bool(cfg.get("gptsovits_auto_start", True)))
         checks["gpt_sovits"] = {
-            "root_exists": bool(root and Path(root).is_dir()),
-            "api_v2_exists": bool(root and (Path(root) / "api_v2.py").is_file()),
-            "python_detected": py_exe,
-            "python_exists": bool(py_exe and Path(py_exe).is_file()),
-            "service_online": adapter.health_check(timeout_s=1.0),
+            "effective_mode": eff,
+            "service_online": online,
             "base_url": url,
+            "root_exists": root_ok,
+            "api_v2_exists": api_ok,
+            "python_detected": py_exe,
+            "python_exists": py_ok,
         }
+        summary_parts.append(f"GPT-SoVITS={eff}")
     elif tts_engine == "fish_speech":
         root = str(cfg.get("fish_root_dir", "")).strip()
         url = _resolve_base_url(cfg.get("fish_base_url", ""), int(cfg.get("fish_port", 8080)))
         py_exe = detect_engine_python(root, str(cfg.get("fish_python_exe", ""))) if root else ""
         adapter = FishSpeechTTSAdapter(url, api_key=str(cfg.get("fish_api_key", "")))
+        online = adapter.health_check(timeout_s=1.0)
+        root_ok = bool(root and Path(root).is_dir())
+        api_ok = bool(root and (Path(root) / "tools" / "api_server.py").is_file())
+        py_ok = bool(py_exe and Path(py_exe).is_file())
+        eff = _effective_mode(online, root_ok and api_ok and py_ok and bool(cfg.get("fish_auto_start", True)))
         checks["fish_speech"] = {
-            "root_exists": bool(root and Path(root).is_dir()),
-            "api_server_exists": bool(root and (Path(root) / "tools" / "api_server.py").is_file()),
-            "python_detected": py_exe,
-            "python_exists": bool(py_exe and Path(py_exe).is_file()),
-            "service_online": adapter.health_check(timeout_s=1.0),
+            "effective_mode": eff,
+            "service_online": online,
             "base_url": url,
+            "root_exists": root_ok,
+            "api_server_exists": api_ok,
+            "python_detected": py_exe,
+            "python_exists": py_ok,
         }
+        summary_parts.append(f"FishSpeech={eff}")
     elif tts_engine == "http_custom":
         url = str(cfg.get("custom_tts_url", "")).strip()
         adapter = CustomHTTPTTSAdapter(
@@ -1153,15 +1210,36 @@ def action_check_backends(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             headers_json=str(cfg.get("custom_tts_headers_json", "{}")),
             body_template=str(cfg.get("custom_tts_body_template", "")),
         )
+        online = adapter.health_check(timeout_s=1.0) if url else False
+        eff = "external_connected" if online else "offline_unconfigured"
         checks["http_custom"] = {
+            "effective_mode": eff,
             "base_url": url,
-            "service_online": adapter.health_check(timeout_s=1.0) if url else False,
+            "service_online": online,
         }
+        summary_parts.append(f"CustomHTTP={eff}")
 
+    # Unified profiles inspection in the same one-click action
+    store = ProfileStore()
+    prof_ok, prof_err = store.load_from_settings(cfg)
+    profiles_list = store.inspect_profiles(language=lang) if prof_ok else []
+    profiles_info = {
+        "configured": bool(str(cfg.get("profiles_path", "")).strip()),
+        "loaded": prof_ok,
+        "count": len(profiles_list),
+        "profiles_path": str(store.source_path or ""),
+        "error": prof_err or "",
+        "profiles": profiles_list,
+    }
+    summary_parts.append(f"profiles={len(profiles_list)}")
+
+    base_msg = t("action_check_ok", lang)
     return {
         "ok": True,
-        "message": t("action_check_ok", lang),
+        "connection_mode": connection_mode,
+        "message": f"{base_msg} ({connection_mode}: " + ", ".join(summary_parts) + ")",
         "checks": checks,
+        "profiles": profiles_info,
     }
 
 

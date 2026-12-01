@@ -8,8 +8,7 @@
       "enum": ["passthrough", "vc", "asr_tts"],
       "default": "passthrough",
       "apply_policy": "hot",
-      "title": "【控制】主麦模式",
-      "description": "模式 2 手动 TTS 始终独立并行运行",
+      "title": "主麦模式",
       "enum_labels": {
         "passthrough": {
           "zh-CN": "原声直通",
@@ -25,84 +24,103 @@
         }
       }
     },
+    "connection_mode": {
+      "type": "string",
+      "enum": ["auto", "external_only", "local_managed"],
+      "default": "auto",
+      "apply_policy": "reprepare",
+      "title": "后端连接方式",
+      "description": "默认优先直连外部运行中的服务，未检测到再回退本地托管",
+      "enum_labels": {
+        "auto": {
+          "zh-CN": "自动（优先连外部，无则本地托管）",
+          "en": "Auto (External First, Local Fallback)"
+        },
+        "external_only": {
+          "zh-CN": "仅连外部服务（极简 Adapter）",
+          "en": "External Service Only (Thin Adapter)"
+        },
+        "local_managed": {
+          "zh-CN": "本地托管（自动拉起与释显存）",
+          "en": "Local Managed (Auto-Start & VRAM Free)"
+        }
+      }
+    },
     "performance_mode": {
       "type": "string",
       "enum": ["fast_switch", "game_saver"],
       "default": "fast_switch",
       "apply_policy": "hot",
-      "title": "【控制】显存策略",
-      "description": "3A 模式在原声空闲后自动卸显存",
+      "title": "显存策略",
       "enum_labels": {
         "fast_switch": {
           "zh-CN": "快速切换（常驻显存）",
           "en": "Fast Switch (Keep Warm)"
         },
         "game_saver": {
-          "zh-CN": "3A 游戏节能（自动释放显存）",
+          "zh-CN": "3A 游戏节能（自动释放）",
           "en": "Game Saver (Auto Unload)"
         }
       }
-    },
-    "unload_backends_now": {
-      "type": "boolean",
-      "default": false,
-      "apply_policy": "hot",
-      "title": "【控制】立即释放显存",
-      "description": "开启即卸载全部受管 AI 后端"
     },
     "mute_mode1": {
       "type": "boolean",
       "default": false,
       "apply_policy": "hot",
-      "title": "【静音】模式 1（主麦/变声）"
+      "title": "模式 1 静音（主麦/变声）"
     },
     "mute_mode2": {
       "type": "boolean",
       "default": false,
       "apply_policy": "hot",
-      "title": "【静音】模式 2（手动 TTS）"
+      "title": "模式 2 静音（手动 TTS）"
     },
     "mute_mode3": {
       "type": "boolean",
       "default": false,
       "apply_policy": "hot",
-      "title": "【静音】模式 3（识别转 TTS）"
+      "title": "模式 3 静音（识别转 TTS）"
     },
-    "mode1_voice": {
-      "type": "string",
-      "default": "",
+    "unload_backends_now": {
+      "type": "boolean",
+      "default": false,
       "apply_policy": "hot",
-      "title": "【角色】模式 1 变声 ID",
-      "description": "留空默认首个 VC 角色"
+      "title": "立即释放显存"
     },
-    "mode2_voice": {
-      "type": "string",
-      "default": "",
+    "show_local_managed": {
+      "type": "boolean",
+      "default": false,
       "apply_policy": "hot",
-      "title": "【角色】模式 2 手动 TTS ID",
-      "description": "留空默认首个 TTS 角色"
+      "title": "▸ 展开：本地托管与角色配置",
+      "description": "本地引擎目录、角色档案与三路音色热切"
     },
-    "mode3_voice": {
-      "type": "string",
-      "default": "",
+    "show_advanced_settings": {
+      "type": "boolean",
+      "default": false,
       "apply_policy": "hot",
-      "title": "【角色】模式 3 识别 TTS ID",
-      "description": "留空跟随模式 2 角色"
+      "title": "▸ 展开：外部地址、混音与高级",
+      "description": "服务 URL、混音策略、变调、引擎与识别微调"
     },
     "profiles_path": {
       "type": "string",
       "default": "",
       "apply_policy": "hot",
-      "title": "【路径】角色档案 (profiles.json)",
-      "description": "支持自定义目录与中文路径"
+      "advanced": true,
+      "title": "【角色】档案路径 (profiles.json)",
+      "description": "可选：用于多角色热切与参考音频绑定",
+      "visible_when": {
+        "show_local_managed": [true]
+      }
     },
     "applio_root_dir": {
       "type": "string",
       "default": "",
       "apply_policy": "reprepare",
-      "title": "【路径】Applio RVC 目录",
-      "description": "填写后自动后台托管变声",
+      "advanced": true,
+      "title": "【托管】Applio RVC 目录",
+      "description": "外部未启动时由此目录自动托管拉起",
       "visible_when": {
+        "show_local_managed": [true],
         "vc_engine": ["applio_rvc"]
       }
     },
@@ -110,9 +128,11 @@
       "type": "string",
       "default": "",
       "apply_policy": "reprepare",
-      "title": "【路径】GPT-SoVITS 目录",
-      "description": "填含 api_v2.py 的目录自动托管",
+      "advanced": true,
+      "title": "【托管】GPT-SoVITS 目录",
+      "description": "外部未启动时自动拉起 api_v2.py",
       "visible_when": {
+        "show_local_managed": [true],
         "tts_engine": ["gpt_sovits"]
       }
     },
@@ -120,245 +140,74 @@
       "type": "string",
       "default": "",
       "apply_policy": "reprepare",
-      "title": "【路径】Fish Speech 目录",
-      "description": "填含 tools/api_server.py 的目录",
+      "advanced": true,
+      "title": "【托管】Fish Speech 目录",
       "visible_when": {
+        "show_local_managed": [true],
         "tts_engine": ["fish_speech"]
       }
     },
-    "custom_tts_url": {
+    "mode1_voice": {
       "type": "string",
       "default": "",
       "apply_policy": "hot",
-      "title": "【路径】自定义 HTTP TTS 地址",
+      "advanced": true,
+      "title": "【角色】模式 1 变声 ID",
       "visible_when": {
-        "tts_engine": ["http_custom"]
+        "show_local_managed": [true]
       }
     },
-    "show_audio_settings": {
-      "type": "boolean",
-      "default": false,
-      "apply_policy": "hot",
-      "title": "▸ 展开：混音、变调与识别",
-      "description": "混音策略、半音微调、增益、模式 3 识别与 VAD"
-    },
-    "show_engine_settings": {
-      "type": "boolean",
-      "default": false,
-      "apply_policy": "hot",
-      "title": "▸ 展开：引擎切换与端口",
-      "description": "切换引擎类型、端口、自动拉起、Python 与流式等级"
-    },
-    "show_advanced_settings": {
-      "type": "boolean",
-      "default": false,
-      "apply_policy": "hot",
-      "title": "▸ 展开：性能微调与日志",
-      "description": "RVC 块长、显存卸载等待、超时、字幕与目录覆盖"
-    },
-    "mode2_mix_strategy": {
+    "mode2_voice": {
       "type": "string",
-      "enum": ["mix", "duck", "solo"],
-      "default": "mix",
+      "default": "",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "【混音】模式 2 叠声策略",
-      "enum_labels": {
-        "mix": {
-          "zh-CN": "双轨叠加 (Mix)",
-          "en": "Simultaneous Mix"
-        },
-        "duck": {
-          "zh-CN": "自动闪避主麦 (Duck)",
-          "en": "Auto-Duck Main Mic"
-        },
-        "solo": {
-          "zh-CN": "播报时静音主麦 (Solo)",
-          "en": "Solo TTS"
-        }
-      },
+      "title": "【角色】模式 2 手动 TTS ID",
       "visible_when": {
-        "show_audio_settings": [true]
+        "show_local_managed": [true]
       }
     },
-    "duck_gain_db": {
-      "type": "number",
-      "minimum": -36.0,
-      "maximum": 0.0,
-      "default": -12.0,
-      "unit": "dB",
+    "mode3_voice": {
+      "type": "string",
+      "default": "",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "【混音】闪避压低量",
+      "title": "【角色】模式 3 识别 TTS ID",
       "visible_when": {
-        "show_audio_settings": [true],
-        "mode2_mix_strategy": ["duck"]
+        "show_local_managed": [true]
       }
     },
-    "mode1_pitch_override": {
+    "models_root_dir": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【托管】模型根目录覆盖",
+      "visible_when": {
+        "show_local_managed": [true]
+      }
+    },
+    "refs_root_dir": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【托管】干声根目录覆盖",
+      "visible_when": {
+        "show_local_managed": [true]
+      }
+    },
+    "reload_profiles_token": {
       "type": "integer",
-      "minimum": -24,
-      "maximum": 24,
+      "minimum": 0,
+      "maximum": 1000000,
       "default": 0,
-      "unit": "st",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "【变调】模式 1 半音偏移",
+      "title": "【角色】热重载计数",
+      "description": "改数值立即重读 profiles.json",
       "visible_when": {
-        "show_audio_settings": [true]
-      }
-    },
-    "mode2_gain_db": {
-      "type": "number",
-      "minimum": -24.0,
-      "maximum": 12.0,
-      "default": 0.0,
-      "unit": "dB",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【混音】模式 2 增益",
-      "visible_when": {
-        "show_audio_settings": [true]
-      }
-    },
-    "mode3_gain_db": {
-      "type": "number",
-      "minimum": -24.0,
-      "maximum": 12.0,
-      "default": 0.0,
-      "unit": "dB",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【混音】模式 3 增益",
-      "visible_when": {
-        "show_audio_settings": [true]
-      }
-    },
-    "asr_source": {
-      "type": "string",
-      "enum": ["port_only", "builtin_http", "hybrid"],
-      "default": "port_only",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【识别】模式 3 文本来源",
-      "enum_labels": {
-        "port_only": {
-          "zh-CN": "画布 asr_text 端口",
-          "en": "Graph asr_text Port"
-        },
-        "builtin_http": {
-          "zh-CN": "内置 VAD + HTTP ASR",
-          "en": "Built-in VAD + HTTP"
-        },
-        "hybrid": {
-          "zh-CN": "双轨兼容",
-          "en": "Hybrid"
-        }
-      },
-      "visible_when": {
-        "show_audio_settings": [true]
-      }
-    },
-    "asr_http_url": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【识别】外部 ASR 地址",
-      "description": "OpenAI 兼容 /v1/audio/transcriptions",
-      "visible_when": {
-        "show_audio_settings": [true],
-        "asr_source": ["builtin_http", "hybrid"]
-      }
-    },
-    "asr_http_api_key": {
-      "type": "string",
-      "default": "",
-      "secret": true,
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【识别】外部 ASR API Key",
-      "visible_when": {
-        "show_audio_settings": [true],
-        "asr_source": ["builtin_http", "hybrid"]
-      }
-    },
-    "asr_http_model": {
-      "type": "string",
-      "default": "whisper-1",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【识别】外部 ASR 模型",
-      "visible_when": {
-        "show_audio_settings": [true],
-        "asr_source": ["builtin_http", "hybrid"]
-      }
-    },
-    "asr_http_language": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【识别】外部 ASR 语种",
-      "visible_when": {
-        "show_audio_settings": [true],
-        "asr_source": ["builtin_http", "hybrid"]
-      }
-    },
-    "asr_vad_threshold_db": {
-      "type": "number",
-      "minimum": -70.0,
-      "maximum": -5.0,
-      "default": -38.0,
-      "unit": "dBFS",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【识别】VAD 阈值",
-      "visible_when": {
-        "show_audio_settings": [true],
-        "asr_source": ["builtin_http", "hybrid"]
-      }
-    },
-    "asr_vad_silence_ms": {
-      "type": "integer",
-      "minimum": 200,
-      "maximum": 3000,
-      "default": 700,
-      "unit": "ms",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【识别】VAD 静音断句",
-      "visible_when": {
-        "show_audio_settings": [true],
-        "asr_source": ["builtin_http", "hybrid"]
-      }
-    },
-    "asr_vad_min_speech_ms": {
-      "type": "integer",
-      "minimum": 100,
-      "maximum": 3000,
-      "default": 350,
-      "unit": "ms",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【识别】VAD 最短语音",
-      "visible_when": {
-        "show_audio_settings": [true],
-        "asr_source": ["builtin_http", "hybrid"]
-      }
-    },
-    "asr_vad_max_segment_ms": {
-      "type": "integer",
-      "minimum": 2000,
-      "maximum": 30000,
-      "default": 12000,
-      "unit": "ms",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【识别】VAD 单句上限",
-      "visible_when": {
-        "show_audio_settings": [true],
-        "asr_source": ["builtin_http", "hybrid"]
+        "show_local_managed": [true]
       }
     },
     "vc_engine": {
@@ -379,7 +228,7 @@
         }
       },
       "visible_when": {
-        "show_engine_settings": [true]
+        "show_advanced_settings": [true]
       }
     },
     "tts_engine": {
@@ -408,7 +257,157 @@
         }
       },
       "visible_when": {
-        "show_engine_settings": [true]
+        "show_advanced_settings": [true]
+      }
+    },
+    "asr_source": {
+      "type": "string",
+      "enum": ["port_only", "builtin_http", "hybrid"],
+      "default": "port_only",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【识别】模式 3 文本来源",
+      "enum_labels": {
+        "port_only": {
+          "zh-CN": "画布 asr_text 端口",
+          "en": "Graph asr_text Port"
+        },
+        "builtin_http": {
+          "zh-CN": "内置 VAD + HTTP ASR",
+          "en": "Built-in VAD + HTTP"
+        },
+        "hybrid": {
+          "zh-CN": "双轨兼容",
+          "en": "Hybrid"
+        }
+      },
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
+    },
+    "applio_base_url": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【地址】外部 Applio URL",
+      "description": "留空默认 http://127.0.0.1:9890",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "vc_engine": ["applio_rvc"]
+      }
+    },
+    "gptsovits_base_url": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【地址】外部 GPT-SoVITS URL",
+      "description": "留空默认 http://127.0.0.1:9880",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "fish_base_url": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【地址】外部 Fish Speech URL",
+      "description": "留空默认 http://127.0.0.1:8080",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "custom_tts_url": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【地址】自定义 HTTP TTS URL",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["http_custom"]
+      }
+    },
+    "mode2_mix_strategy": {
+      "type": "string",
+      "enum": ["mix", "duck", "solo"],
+      "default": "mix",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【混音】模式 2 叠声策略",
+      "enum_labels": {
+        "mix": {
+          "zh-CN": "双轨叠加 (Mix)",
+          "en": "Simultaneous Mix"
+        },
+        "duck": {
+          "zh-CN": "自动闪避主麦 (Duck)",
+          "en": "Auto-Duck Main Mic"
+        },
+        "solo": {
+          "zh-CN": "播报时静音主麦 (Solo)",
+          "en": "Solo TTS"
+        }
+      },
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
+    },
+    "duck_gain_db": {
+      "type": "number",
+      "minimum": -36.0,
+      "maximum": 0.0,
+      "default": -12.0,
+      "unit": "dB",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【混音】闪避压低量",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "mode2_mix_strategy": ["duck"]
+      }
+    },
+    "mode1_pitch_override": {
+      "type": "integer",
+      "minimum": -24,
+      "maximum": 24,
+      "default": 0,
+      "unit": "st",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【变调】模式 1 半音微调",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
+    },
+    "mode2_gain_db": {
+      "type": "number",
+      "minimum": -24.0,
+      "maximum": 12.0,
+      "default": 0.0,
+      "unit": "dB",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【混音】模式 2 增益",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
+    },
+    "mode3_gain_db": {
+      "type": "number",
+      "minimum": -24.0,
+      "maximum": 12.0,
+      "default": 0.0,
+      "unit": "dB",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【混音】模式 3 增益",
+      "visible_when": {
+        "show_advanced_settings": [true]
       }
     },
     "applio_auto_start": {
@@ -416,9 +415,9 @@
       "default": true,
       "apply_policy": "reprepare",
       "advanced": true,
-      "title": "【Applio】自动拉起托管",
+      "title": "【托管】允许拉起 Applio",
       "visible_when": {
-        "show_engine_settings": [true],
+        "show_advanced_settings": [true],
         "vc_engine": ["applio_rvc"]
       }
     },
@@ -429,9 +428,9 @@
       "default": 9890,
       "apply_policy": "reprepare",
       "advanced": true,
-      "title": "【Applio】端口",
+      "title": "【端口】Applio",
       "visible_when": {
-        "show_engine_settings": [true],
+        "show_advanced_settings": [true],
         "vc_engine": ["applio_rvc"]
       }
     },
@@ -442,7 +441,7 @@
       "advanced": true,
       "title": "【Applio】推理设备",
       "visible_when": {
-        "show_engine_settings": [true],
+        "show_advanced_settings": [true],
         "vc_engine": ["applio_rvc"]
       }
     },
@@ -452,229 +451,9 @@
       "apply_policy": "reprepare",
       "advanced": true,
       "title": "【Applio】Python 路径",
-      "description": "留空自动探测",
       "visible_when": {
-        "show_engine_settings": [true],
+        "show_advanced_settings": [true],
         "vc_engine": ["applio_rvc"]
-      }
-    },
-    "applio_base_url": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "【Applio】外部地址覆盖",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "vc_engine": ["applio_rvc"]
-      }
-    },
-    "gptsovits_auto_start": {
-      "type": "boolean",
-      "default": true,
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "【GPT-SoVITS】自动拉起托管",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "gptsovits_port": {
-      "type": "integer",
-      "minimum": 1024,
-      "maximum": 65535,
-      "default": 9880,
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "【GPT-SoVITS】端口",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "gptsovits_streaming_mode": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 3,
-      "default": 2,
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【GPT-SoVITS】流式等级 (0-3)",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "gptsovits_python_exe": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "【GPT-SoVITS】Python 路径",
-      "description": "留空自动探测",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "gptsovits_base_url": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "【GPT-SoVITS】外部地址覆盖",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "gptsovits_config_path": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "【GPT-SoVITS】Config YAML",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "fish_auto_start": {
-      "type": "boolean",
-      "default": true,
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "【Fish】自动拉起托管",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "fish_port": {
-      "type": "integer",
-      "minimum": 1024,
-      "maximum": 65535,
-      "default": 8080,
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "【Fish】端口",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "fish_python_exe": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "【Fish】Python 路径",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "fish_base_url": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "【Fish】外部地址覆盖",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "fish_checkpoint_dir": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "【Fish】权重目录",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "fish_api_key": {
-      "type": "string",
-      "default": "",
-      "secret": true,
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【Fish】API Key",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "custom_tts_method": {
-      "type": "string",
-      "enum": ["POST", "GET"],
-      "default": "POST",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【自定义 TTS】HTTP 方法",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["http_custom"]
-      }
-    },
-    "custom_tts_headers_json": {
-      "type": "string",
-      "default": "{}",
-      "secret": true,
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【自定义 TTS】请求头 JSON",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["http_custom"]
-      }
-    },
-    "custom_tts_body_template": {
-      "type": "string",
-      "default": "{\"text\": \"{text}\", \"voice\": \"{voice}\", \"lang\": \"{lang}\", \"speed\": {speed}}",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【自定义 TTS】请求体模板",
-      "visible_when": {
-        "show_engine_settings": [true],
-        "tts_engine": ["http_custom"]
-      }
-    },
-    "models_root_dir": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【高级】模型根目录覆盖",
-      "visible_when": {
-        "show_advanced_settings": [true]
-      }
-    },
-    "refs_root_dir": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【高级】干声根目录覆盖",
-      "visible_when": {
-        "show_advanced_settings": [true]
-      }
-    },
-    "reload_profiles_token": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 1000000,
-      "default": 0,
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "【高级】档案热重载计数",
-      "description": "修改数值立即重读 profiles.json",
-      "visible_when": {
-        "show_advanced_settings": [true]
       }
     },
     "applio_block_ms": {
@@ -685,7 +464,7 @@
       "unit": "ms",
       "apply_policy": "reprepare",
       "advanced": true,
-      "title": "【高级】RVC 分块时长",
+      "title": "【Applio】分块时长",
       "visible_when": {
         "show_advanced_settings": [true],
         "vc_engine": ["applio_rvc"]
@@ -699,7 +478,7 @@
       "unit": "ms",
       "apply_policy": "reprepare",
       "advanced": true,
-      "title": "【高级】RVC SOLA 淡化",
+      "title": "【Applio】SOLA 淡化",
       "visible_when": {
         "show_advanced_settings": [true],
         "vc_engine": ["applio_rvc"]
@@ -713,10 +492,263 @@
       "unit": "ms",
       "apply_policy": "reprepare",
       "advanced": true,
-      "title": "【高级】RVC 上下文时长",
+      "title": "【Applio】上下文时长",
       "visible_when": {
         "show_advanced_settings": [true],
         "vc_engine": ["applio_rvc"]
+      }
+    },
+    "gptsovits_auto_start": {
+      "type": "boolean",
+      "default": true,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【托管】允许拉起 GPT-SoVITS",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "gptsovits_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535,
+      "default": 9880,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【端口】GPT-SoVITS",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "gptsovits_streaming_mode": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3,
+      "default": 2,
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【GPT-SoVITS】流式等级 (0-3)",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "gptsovits_python_exe": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【GPT-SoVITS】Python 路径",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "gptsovits_config_path": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【GPT-SoVITS】Config YAML",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "fish_auto_start": {
+      "type": "boolean",
+      "default": true,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【托管】允许拉起 Fish Speech",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "fish_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535,
+      "default": 8080,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【端口】Fish Speech",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "fish_python_exe": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Fish】Python 路径",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "fish_checkpoint_dir": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Fish】权重目录",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "fish_api_key": {
+      "type": "string",
+      "default": "",
+      "secret": true,
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【Fish】API Key",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "custom_tts_method": {
+      "type": "string",
+      "enum": ["POST", "GET"],
+      "default": "POST",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【自定义 TTS】HTTP 方法",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["http_custom"]
+      }
+    },
+    "custom_tts_headers_json": {
+      "type": "string",
+      "default": "{}",
+      "secret": true,
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【自定义 TTS】请求头 JSON",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["http_custom"]
+      }
+    },
+    "custom_tts_body_template": {
+      "type": "string",
+      "default": "{\"text\": \"{text}\", \"voice\": \"{voice}\", \"lang\": \"{lang}\", \"speed\": {speed}}",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【自定义 TTS】请求体模板",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "tts_engine": ["http_custom"]
+      }
+    },
+    "asr_http_url": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【识别】外部 ASR 地址",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "asr_source": ["builtin_http", "hybrid"]
+      }
+    },
+    "asr_http_api_key": {
+      "type": "string",
+      "default": "",
+      "secret": true,
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【识别】外部 ASR API Key",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "asr_source": ["builtin_http", "hybrid"]
+      }
+    },
+    "asr_http_model": {
+      "type": "string",
+      "default": "whisper-1",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【识别】外部 ASR 模型",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "asr_source": ["builtin_http", "hybrid"]
+      }
+    },
+    "asr_http_language": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【识别】外部 ASR 语种",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "asr_source": ["builtin_http", "hybrid"]
+      }
+    },
+    "asr_vad_threshold_db": {
+      "type": "number",
+      "minimum": -70.0,
+      "maximum": -5.0,
+      "default": -38.0,
+      "unit": "dBFS",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【识别】VAD 阈值",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "asr_source": ["builtin_http", "hybrid"]
+      }
+    },
+    "asr_vad_silence_ms": {
+      "type": "integer",
+      "minimum": 200,
+      "maximum": 3000,
+      "default": 700,
+      "unit": "ms",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【识别】VAD 静音断句",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "asr_source": ["builtin_http", "hybrid"]
+      }
+    },
+    "asr_vad_min_speech_ms": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 3000,
+      "default": 350,
+      "unit": "ms",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【识别】VAD 最短语音",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "asr_source": ["builtin_http", "hybrid"]
+      }
+    },
+    "asr_vad_max_segment_ms": {
+      "type": "integer",
+      "minimum": 2000,
+      "maximum": 30000,
+      "default": 12000,
+      "unit": "ms",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【识别】VAD 单句上限",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "asr_source": ["builtin_http", "hybrid"]
       }
     },
     "idle_unload_seconds": {
@@ -740,7 +772,7 @@
       "unit": "s",
       "apply_policy": "reprepare",
       "advanced": true,
-      "title": "【高级】引擎启动超时",
+      "title": "【高级】启动超时",
       "visible_when": {
         "show_advanced_settings": [true]
       }
@@ -753,7 +785,7 @@
       "unit": "s",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "【高级】单次请求超时",
+      "title": "【高级】请求超时",
       "visible_when": {
         "show_advanced_settings": [true]
       }
@@ -766,7 +798,7 @@
       "unit": "ms",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "【高级】静音切换淡化",
+      "title": "【高级】静音淡化",
       "visible_when": {
         "show_advanced_settings": [true]
       }
@@ -778,7 +810,7 @@
       "default": 8,
       "apply_policy": "hot",
       "advanced": true,
-      "title": "【高级】TTS 排队上限",
+      "title": "【高级】TTS 队列上限",
       "visible_when": {
         "show_advanced_settings": [true]
       }

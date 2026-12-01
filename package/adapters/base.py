@@ -191,7 +191,7 @@ class VCAdapter(ABC):
         self,
         pcm_f32: np.ndarray,
         sample_rate: int,
-        profile: VoiceProfile,
+        profile: VoiceProfile | None,
         *,
         pitch_offset: int = 0,
         timeout_s: float = 5.0,

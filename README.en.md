@@ -29,11 +29,11 @@
   - **GPT-SoVITS (`api_v2.py`)**: Streaming WAV decoding for low time-to-first-audio and on-demand `/set_gpt_weights` + `/set_sovits_weights` hot-swapping (`v2 / v2Pro / v2ProPlus / v4 / v5`).
   - **Fish Speech (`api_server.py`)**: Zero-shot voice cloning via `/v1/tts`.
   - **Custom HTTP TTS Template**: Connect community engines (CosyVoice, OpenAI-compatible TTS proxies, etc.) without touching module code.
-- **Managed Subprocess Lifecycle & Dual VRAM Performance Modes**:
-  - Automatically launches required local backends windowlessly (`CREATE_NO_WINDOW`) and cleans up the entire process tree on stop/exit via a Windows Job Object (zero zombie processes).
-  - **`fast_switch` (Warm Residency)**: Keeps backends resident in VRAM even when switching back to passthrough for instant AI re-engagement.
-  - **`game_saver` (3A Game VRAM Release)**: Automatically terminates managed AI backends after a configurable idle passthrough delay, freeing **100% GPU VRAM and CPU** for demanding 3A games, and lazily re-wakes them when AI modes or TTS text are triggered again.
-  - Includes a one-click hot toggle and control action to unload all backends immediately.
+- **Clean 3×3 Default UI & Hybrid Connection Modes (`connection_mode`)**:
+  - Only **9 essential controls (clean 3×3 grid)** and **1 zero-input diagnostic button** are shown by default; local directories, voice profiles, external URLs, and tuning controls tuck neatly into 2 collapsible drawers.
+  - **`auto` (Default: External First, Local Fallback)**: Automatically detects and attaches to already-running external RVC / GPT-SoVITS / Fish Speech services (never duplicates ports or kills external servers); seamlessly falls back to local managed subprocesses when no external server is running and local directories are configured.
+  - **`external_only` (Thin Adapter Mode)**: Never spawns local subprocesses; connects purely to externally managed servers (see [`examples/launch-backends.example.ps1`](examples/launch-backends.example.ps1)).
+  - **`local_managed` (Managed Subprocess & 3A Game VRAM Release)**: Automatically launches windowless local backends (`CREATE_NO_WINDOW`) with Windows Job Object cleanup, supports `fast_switch` (stay warm) and `game_saver` (auto-unload managed backends on idle passthrough to free 100% GPU VRAM), plus an instant hot toggle to release VRAM.
 - **Zero Heavy Dependencies & Full Bilingual Support**: Uses only ObliviousMic's built-in Python environment (`installation.direct: true`) — never installs PyTorch or CUDA into ObliviousMic's `.venv`. Full `zh-CN` / `en` localization and UTF-8 / CJK path support.
 
 ---
@@ -110,22 +110,18 @@ Copy [`examples/profiles.example.json`](examples/profiles.example.json) anywhere
 }
 ```
 
-### 2. Configure Engine Directories
+### 2. Connect Your Backends (Default `auto` Hybrid Mode)
 
-- `profiles_path`: Path to your `profiles.json` (supports hot-reload via `reload_profiles_token`).
-- `applio_root_dir`: Local Applio RVC installation folder (auto-detects `runtime/python.exe` or `.venv`).
-- `gptsovits_root_dir`: Local GPT-SoVITS folder containing `api_v2.py`.
-- `fish_root_dir`: Local Fish Speech folder containing `tools/api_server.py`.
-- `performance_mode`: Choose `fast_switch` (stay warm) or `game_saver` (auto-unload VRAM on idle passthrough).
+- `connection_mode`: Defaults to `auto` (connects to already-running external servers first; falls back to local managed spawning if none is detected). Can also be set to `external_only` or `local_managed`.
+- `show_local_managed`: Toggle open to configure local engine folders (`applio_root_dir`, `gptsovits_root_dir`, `fish_root_dir`), `profiles_path`, and per-track voice profile IDs.
+- `show_advanced_settings`: Toggle open to configure external URLs (`applio_base_url`, `gptsovits_base_url`, etc.), mixing strategy, pitch offset, engine selection, Mode 3 ASR, and timeouts.
+- `performance_mode`: Choose `fast_switch` (stay warm) or `game_saver` (auto-unload managed local processes on idle passthrough).
 
-To connect to externally managed or remote servers, set `*_auto_start` to `false` and fill in `*_base_url` under Advanced settings.
+See [`examples/launch-backends.example.ps1`](examples/launch-backends.example.ps1) for a ready-to-adapt external launcher script.
 
-### 3. Built-in Control Actions
+### 3. Built-in Control Action
 
-- `check_backends`: Verifies configured directories, detected Python runtimes, and HTTP health.
-- `scan_profiles`: Loads and validates every file referenced in `profiles.json`.
-- `test_tts`: Runs a quick synthesis probe and reports audio duration, sample rate, and latency.
-- `unload_backends`: Immediately stops managed AI subprocesses and frees GPU VRAM.
+- `check_backends`: One-click zero-input diagnostic that inspects external server connectivity, local fallback readiness (`external_connected` / `local_fallback_ready` / `offline_unconfigured`), and `profiles.json` status in a single report.
 
 ---
 

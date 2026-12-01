@@ -68,7 +68,7 @@ def test_real_plugin_manager_install_and_multiport_flow(tmp_path: Path) -> None:
 
     reg = registry.get("io.github.changtianyise12oj.omnivoice")
     assert reg.manifest.module_id == "io.github.changtianyise12oj.omnivoice"
-    assert len(reg.actions) == 4
+    assert len(reg.actions) == 1
 
     # Prepare local mock TTS profile
     ref_wav = tmp_path / "ref.wav"
@@ -233,10 +233,10 @@ def test_web_service_import_and_graph_validation(tmp_path: Path) -> None:
         assert reg.manifest.document["display_names"]["zh-CN"] == "全能声境 · OmniVoice"
         assert reg.manifest.document["display_names"]["en"] == "OmniVoice Studio"
 
-        # Execute zero-input unload_backends action via real WebService job manager
+        # Execute zero-input check_backends action via real WebService job manager
         job = service.module_action(
             "io.github.changtianyise12oj.omnivoice",
-            "unload_backends",
+            "check_backends",
             {},
         )
         deadline = time.monotonic() + 5.0
@@ -248,6 +248,9 @@ def test_web_service_import_and_graph_validation(tmp_path: Path) -> None:
         final_job = service.jobs.get(job["job_id"])
         assert final_job["state"] == "completed", final_job
         assert final_job["result"]["ok"] is True
+        assert final_job["result"]["connection_mode"] == "auto"
+        assert "checks" in final_job["result"]
+        assert "profiles" in final_job["result"]
 
         # Validate & apply a real multi-port DAG graph via WebService (same path as WebUI "Validate & Apply")
         ws = service.workspace()

@@ -37,6 +37,7 @@ def test_manifest_and_settings_validate_against_obliviousmic_schemas() -> None:
     )
     defaults = reg.settings({})
     assert defaults["main_mode"] == "passthrough"
+    assert defaults["connection_mode"] == "auto"
     assert defaults["mute_mode1"] is False
     assert defaults["mute_mode2"] is False
     assert defaults["mute_mode3"] is False
@@ -58,18 +59,15 @@ def test_actions_schema_matches_runtime_handlers() -> None:
 
     actions_doc = json.loads((PKG / "actions.schema.json").read_text("utf-8"))
     actions = actions_doc["actions"]
-    assert {"check_backends", "scan_profiles", "test_tts", "unload_backends"} <= set(actions.keys())
+    assert set(actions.keys()) == {"check_backends"}
     for name, cfg in actions.items():
         handler = getattr(rt, cfg["handler"], None)
         assert callable(handler), f"Missing callable handler for action {name}"
-    # Verify clean UI ergonomics: 3 actions require 0 inputs, test_tts requires at most 2 inputs
-    for one_click in ("unload_backends", "check_backends", "scan_profiles"):
-        assert len(actions[one_click]["settings_schema"]["properties"]) == 0
-    assert len(actions["test_tts"]["settings_schema"]["properties"]) <= 2
+    assert len(actions["check_backends"]["settings_schema"]["properties"]) == 0
 
-    # Verify default settings panel hides all advanced fields behind categorized collapsible drawers
+    # Verify default settings panel hides all advanced fields behind 2 categorized collapsible drawers
     settings_schema = json.loads((PKG / "settings.schema.json").read_text("utf-8"))
-    drawer_keys = {"show_audio_settings", "show_engine_settings", "show_advanced_settings"}
+    drawer_keys = {"show_local_managed", "show_advanced_settings"}
     for key, prop in settings_schema["properties"].items():
         if prop.get("advanced"):
             cond = prop.get("visible_when", {})
@@ -82,7 +80,9 @@ def test_actions_schema_matches_runtime_handlers() -> None:
         for k, v in settings_schema["properties"].items()
         if all(defs.get(ck) in cv for ck, cv in v.get("visible_when", {}).items())
     ]
-    assert len(default_visible) == 15, f"Expected clean 5x3 default grid (15 fields), got {len(default_visible)}: {default_visible}"
+    assert len(default_visible) == 9, (
+        f"Expected ultra-clean 3x3 default grid (9 fields), got {len(default_visible)}: {default_visible}"
+    )
 
 
 def test_validate_settings_rejects_port_conflict_and_bad_headers() -> None:
@@ -108,6 +108,19 @@ def test_validate_settings_rejects_port_conflict_and_bad_headers() -> None:
         raise AssertionError("Expected PublicModuleError for backend port conflict")
     except PublicModuleError as exc2:
         assert exc2.code == "backend_port_conflict"
+
+    # external_only mode never spawns local processes so identical default ports are allowed
+    OmniVoiceModule.validate_settings(
+        {
+            "connection_mode": "external_only",
+            "vc_engine": "applio_rvc",
+            "applio_auto_start": True,
+            "applio_port": 9880,
+            "tts_engine": "gpt_sovits",
+            "gptsovits_auto_start": True,
+            "gptsovits_port": 9880,
+        }
+    )
 
 
 def test_deterministic_zip_build(tmp_path: Path) -> None:

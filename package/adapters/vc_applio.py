@@ -128,26 +128,37 @@ class ApplioVCAdapter(VCAdapter):
         self,
         pcm_f32: np.ndarray,
         sample_rate: int,
-        profile: VoiceProfile,
+        profile: VoiceProfile | None,
         *,
         pitch_offset: int = 0,
         timeout_s: float = 5.0,
     ) -> tuple[np.ndarray, int, float]:
-        self.ensure_model(profile, timeout_s=max(timeout_s, 120.0))
+        if profile is not None:
+            self.ensure_model(profile, timeout_s=max(timeout_s, 120.0))
 
         mono = match_channels(pcm_f32, 1)[:, 0]
         if sample_rate != self.WORKER_SAMPLE_RATE:
             mono = resample_audio(mono, sample_rate, self.WORKER_SAMPLE_RATE)
         raw_bytes = np.ascontiguousarray(mono, dtype="<f4").tobytes()
 
-        pitch = int(profile.vc.pitch) + int(pitch_offset)
+        if profile is not None:
+            pitch = int(profile.vc.pitch) + int(pitch_offset)
+            index_rate = float(profile.vc.index_rate)
+            protect = float(profile.vc.protect)
+            volume_env = float(profile.vc.volume_envelope)
+        else:
+            pitch = int(pitch_offset)
+            index_rate = 0.5
+            protect = 0.33
+            volume_env = 1.0
+
         headers = {
             "Content-Type": "application/octet-stream",
             "X-Sample-Rate": str(self.WORKER_SAMPLE_RATE),
             "X-Pitch": str(pitch),
-            "X-Index-Rate": f"{float(profile.vc.index_rate):.4f}",
-            "X-Protect": f"{float(profile.vc.protect):.4f}",
-            "X-Volume-Envelope": f"{float(profile.vc.volume_envelope):.4f}",
+            "X-Index-Rate": f"{index_rate:.4f}",
+            "X-Protect": f"{protect:.4f}",
+            "X-Volume-Envelope": f"{volume_env:.4f}",
             "Connection": "keep-alive",
         }
 

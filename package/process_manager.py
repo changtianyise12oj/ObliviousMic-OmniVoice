@@ -202,6 +202,7 @@ class ManagedServiceSpec:
     log_file: str = ""
     env_overrides: dict[str, str] = field(default_factory=dict)
     max_retries: int = 2
+    connection_mode: str = "auto"
 
 
 class _ServiceRecord:
@@ -214,7 +215,11 @@ class _ServiceRecord:
         self.last_error: str = ""
         self.started_at: float = 0.0
         self.next_retry_at: float = 0.0
-        self.external_only: bool = not spec.auto_start or not spec.command
+        self.last_probe_at: float = 0.0
+        self.attached_external: bool = False
+        self.external_only: bool = (
+            spec.connection_mode == "external_only" or not spec.auto_start or not spec.command
+        )
 
 
 class ProcessManager:
@@ -284,6 +289,24 @@ class ProcessManager:
     def is_ready(self, name: str) -> bool:
         return self.state_of(name) == BackendState.READY
 
+    def is_external_attached(self, name: str) -> bool:
+        with self._lock:
+            rec = self._services.get(name)
+            return bool(rec and rec.state == BackendState.READY and rec.attached_external)
+
+    def connection_status(self, name: str) -> str:
+        with self._lock:
+            rec = self._services.get(name)
+            if rec is None:
+                return "unconfigured"
+            if rec.state == BackendState.READY:
+                return "external_connected" if rec.attached_external else "local_managed_ready"
+            if rec.state == BackendState.STARTING:
+                return "local_starting"
+            if rec.state == BackendState.FAILED:
+                return "failed"
+            return "stopped"
+
     def idle_seconds(self, now: float | None = None) -> float:
         with self._lock:
             if self._idle_since is None:
@@ -328,14 +351,17 @@ class ProcessManager:
             self._idle_since = None
             self._manual_unloaded = False
             rec = self._services.get(name)
-            if rec and rec.state == BackendState.FAILED:
-                rec.retries = 0
-                rec.state = BackendState.STOPPED
-                rec.next_retry_at = 0.0
+            if rec is not None:
+                rec.last_probe_at = 0.0
+                if rec.state == BackendState.FAILED:
+                    rec.retries = 0
+                    rec.state = BackendState.STOPPED
+                    rec.next_retry_at = 0.0
         self._wake_evt.set()
 
-    def ensure_started_now(self, name: str) -> bool:
-        """Immediately spawn a service if STOPPED (called on background thread)."""
+    def ensure_started_now(self, name: str, *, force_probe: bool = False) -> bool:
+        """Attach to an existing external service first, or spawn local managed fallback."""
+        now = time.monotonic()
         with self._lock:
             rec = self._services.get(name)
             if rec is None:
@@ -343,19 +369,28 @@ class ProcessManager:
             if rec.state in (BackendState.STARTING, BackendState.READY, BackendState.RELOADING):
                 return True
             if rec.external_only:
-                # External unmanaged server: probe directly
+                # External unmanaged server: throttle probes slightly unless forced
+                if not force_probe and rec.last_probe_at and (now - rec.last_probe_at) < 1.5:
+                    return False
+                rec.last_probe_at = now
                 if self._probe_safe(rec):
                     rec.state = BackendState.READY
-                    self._emit("backend_ready", name, engine=rec.spec.engine)
+                    rec.attached_external = True
+                    rec.last_error = ""
+                    self._emit("backend_ready", name, engine=rec.spec.engine, attached_external=True)
                     return True
                 return False
-            if rec.next_retry_at and time.monotonic() < rec.next_retry_at:
+            if rec.next_retry_at and now < rec.next_retry_at:
                 return False
-            # If something is already listening and healthy on the target port, attach as ready
+            # External-first attach (default in auto mode, also avoids port conflict in local_managed)
+            rec.last_probe_at = now
             if self._probe_safe(rec):
                 rec.state = BackendState.READY
-                self._emit("backend_ready", name, engine=rec.spec.engine)
+                rec.attached_external = True
+                rec.last_error = ""
+                self._emit("backend_ready", name, engine=rec.spec.engine, attached_external=True)
                 return True
+            rec.attached_external = False
             return self._spawn_locked(rec)
 
     def _spawn_locked(self, rec: _ServiceRecord) -> bool:
@@ -402,6 +437,7 @@ class ProcessManager:
         self._job.assign(proc)
         rec.process = proc
         rec.log_handle = log_handle
+        rec.attached_external = False
         rec.state = BackendState.STARTING
         rec.started_at = time.monotonic()
         rec.last_error = ""
@@ -421,7 +457,8 @@ class ProcessManager:
                 return False
             proc = rec.process
             log_handle = rec.log_handle
-            graceful = rec.spec.graceful_stop
+            was_external = rec.attached_external and proc is None
+            graceful = None if was_external else rec.spec.graceful_stop
             was_running = proc is not None or rec.state in (
                 BackendState.STARTING,
                 BackendState.READY,
@@ -430,7 +467,9 @@ class ProcessManager:
             rec.state = BackendState.STOPPING
             rec.process = None
             rec.log_handle = None
+            rec.attached_external = False
 
+        # Never terminate externally launched processes that we did not spawn
         if graceful is not None and was_running:
             try:
                 graceful()
@@ -449,13 +488,17 @@ class ProcessManager:
                 self._services[name].state = BackendState.STOPPED
                 self._services[name].retries = 0
                 self._services[name].next_retry_at = 0.0
+                self._services[name].attached_external = False
         if was_running:
-            self._emit("backend_stopped", name, engine=rec.spec.engine, reason=reason)
+            self._emit("backend_stopped", name, engine=rec.spec.engine, reason=reason, was_external=was_external)
         return was_running
 
     def unload_all(self, *, reason: str = "manual") -> int:
         with self._lock:
-            names = list(self._services.keys())
+            if reason == "game_saver":
+                names = [n for n, rec in self._services.items() if rec.process is not None]
+            else:
+                names = list(self._services.keys())
             if reason == "manual":
                 self._manual_unloaded = True
         stopped = 0
@@ -498,7 +541,12 @@ class ProcessManager:
                 for name in names:
                     with self._lock:
                         rec = self._services[name]
-                        should_run = rec.spec.auto_start or (name == "vc" and vc_needed) or (name == "tts" and tts_needed)
+                        should_run = (
+                            rec.spec.auto_start
+                            or rec.external_only
+                            or (name == "vc" and vc_needed)
+                            or (name == "tts" and tts_needed)
+                        )
                     if should_run and self.state_of(name) == BackendState.STOPPED:
                         self.ensure_started_now(name)
         else:  # game_saver
@@ -509,11 +557,18 @@ class ProcessManager:
                         self._idle_since = ts
                     elapsed = ts - self._idle_since
                 if elapsed >= policy["idle_unload_seconds"]:
-                    any_alive = any(
-                        self.state_of(n) in (BackendState.STARTING, BackendState.READY, BackendState.RELOADING)
-                        for n in names
-                    )
-                    if any_alive:
+                    any_managed_alive = False
+                    for n in names:
+                        with self._lock:
+                            rec = self._services.get(n)
+                            if (
+                                rec is not None
+                                and rec.process is not None
+                                and rec.state in (BackendState.STARTING, BackendState.READY, BackendState.RELOADING)
+                            ):
+                                any_managed_alive = True
+                                break
+                    if any_managed_alive:
                         self.unload_all(reason="game_saver")
             else:
                 with self._lock:
@@ -535,6 +590,8 @@ class ProcessManager:
                 timeout_s = rec.spec.startup_timeout_s
                 max_retries = rec.spec.max_retries
                 engine = rec.spec.engine
+                attached_ext = rec.attached_external
+                last_probe = rec.last_probe_at
 
             if state == BackendState.STARTING:
                 if proc is not None and proc.poll() is not None:
@@ -544,13 +601,22 @@ class ProcessManager:
                         if rec.state == BackendState.STARTING:
                             rec.state = BackendState.READY
                             rec.retries = 0
-                    self._emit("backend_ready", name, engine=engine)
+                            rec.last_probe_at = ts
+                    self._emit("backend_ready", name, engine=engine, attached_external=False)
                 elif ts - started_at > timeout_s:
                     self.stop_service(name, reason="startup_timeout")
                     self._handle_crash(name, ts, max_retries, engine, "startup health timeout")
             elif state == BackendState.READY:
                 if proc is not None and proc.poll() is not None:
                     self._handle_crash(name, ts, max_retries, engine, f"crashed with code {proc.returncode}")
+                elif attached_ext and proc is None and (ts - last_probe) >= 2.5:
+                    with self._lock:
+                        rec.last_probe_at = ts
+                    if not self._probe_safe(rec):
+                        with self._lock:
+                            rec.state = BackendState.STOPPED
+                            rec.attached_external = False
+                        self._emit("backend_stopped", name, engine=engine, reason="external_disconnected", was_external=True)
 
     def _handle_crash(
         self, name: str, ts: float, max_retries: int, engine: str, error: str

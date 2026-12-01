@@ -29,6 +29,10 @@ _CATALOG: dict[str, dict[str, str]] = {
         "zh-CN": "{engine} 引擎已就绪",
         "en": "{engine} engine is ready",
     },
+    "status_backend_ready_external": {
+        "zh-CN": "已直连外部 {engine} 服务",
+        "en": "Connected to external {engine} service",
+    },
     "status_backend_failed": {
         "zh-CN": "{engine} 引擎异常，已安全降级（原声不断流）",
         "en": "{engine} engine unavailable; safely degraded (audio unaffected)",
