@@ -8,59 +8,38 @@
       "enum": ["passthrough", "vc", "asr_tts"],
       "default": "passthrough",
       "apply_policy": "hot",
-      "title": "主麦工作模式 / Main Voice Mode",
-      "description": "切换主麦处理模式：原声直通、模式 1 实时变声或模式 3 语音识别转 TTS（模式 2 手动 TTS 始终独立并行运行）。",
+      "title": "【控制】主麦模式",
+      "description": "模式 2 手动 TTS 始终独立并行运行",
       "enum_labels": {
         "passthrough": {
-          "zh-CN": "原声直通 (Passthrough)",
-          "en": "Original Passthrough"
+          "zh-CN": "原声直通",
+          "en": "Passthrough"
         },
         "vc": {
           "zh-CN": "模式 1 · 实时变声 (RVC)",
-          "en": "Mode 1 · Realtime VC (RVC)"
+          "en": "Mode 1 · Realtime VC"
         },
         "asr_tts": {
-          "zh-CN": "模式 3 · 语音识别转 TTS",
+          "zh-CN": "模式 3 · 识别转 TTS",
           "en": "Mode 3 · ASR to TTS"
         }
       }
-    },
-    "mute_mode1": {
-      "type": "boolean",
-      "default": false,
-      "apply_policy": "hot",
-      "title": "模式 1 静音（主麦/变声） / Mute Mode 1",
-      "description": "仅静音原声直通与模式 1 实时变声输出，不影响模式 2 手动 TTS 与模式 3 识别转 TTS。"
-    },
-    "mute_mode2": {
-      "type": "boolean",
-      "default": false,
-      "apply_policy": "hot",
-      "title": "模式 2 静音（手动 TTS） / Mute Mode 2",
-      "description": "立即静音并清空当前模式 2 手动文字 TTS 播报，不干扰主麦说话与模式 3。"
-    },
-    "mute_mode3": {
-      "type": "boolean",
-      "default": false,
-      "apply_policy": "hot",
-      "title": "模式 3 静音（识别转 TTS） / Mute Mode 3",
-      "description": "静音模式 3 识别转 TTS 输出并暂停模式 3 触发，不干扰模式 1 与模式 2。"
     },
     "performance_mode": {
       "type": "string",
       "enum": ["fast_switch", "game_saver"],
       "default": "fast_switch",
       "apply_policy": "hot",
-      "title": "性能与显存模式 / Performance & VRAM Mode",
-      "description": "快速切换模式保持引擎热驻留；游戏节能模式在切回原声空闲后自动卸载 AI 子进程，将显存完全释放给 3A 游戏。",
+      "title": "【控制】显存策略",
+      "description": "3A 模式在原声空闲后自动卸显存",
       "enum_labels": {
         "fast_switch": {
-          "zh-CN": "快速切换（常驻显存 · 适合开黑）",
-          "en": "Fast Switch (Keep Warm in VRAM)"
+          "zh-CN": "快速切换（常驻显存）",
+          "en": "Fast Switch (Keep Warm)"
         },
         "game_saver": {
-          "zh-CN": "游戏节能（原声自动卸载 · 适合 3A 游戏）",
-          "en": "Game Saver (Auto Unload for 3A Games)"
+          "zh-CN": "3A 游戏节能（自动释放显存）",
+          "en": "Game Saver (Auto Unload)"
         }
       }
     },
@@ -68,37 +47,122 @@
       "type": "boolean",
       "default": false,
       "apply_policy": "hot",
-      "title": "立即卸载 AI 后端释放显存 / Unload All Backends Now",
-      "description": "开启后立刻终止受管 AI 后端并释放全部显存；再次使用 AI 模式前请关闭此项或重新触发切换。"
+      "title": "【控制】立即释放显存",
+      "description": "开启即卸载全部受管 AI 后端"
+    },
+    "mute_mode1": {
+      "type": "boolean",
+      "default": false,
+      "apply_policy": "hot",
+      "title": "【静音】模式 1（主麦/变声）"
+    },
+    "mute_mode2": {
+      "type": "boolean",
+      "default": false,
+      "apply_policy": "hot",
+      "title": "【静音】模式 2（手动 TTS）"
+    },
+    "mute_mode3": {
+      "type": "boolean",
+      "default": false,
+      "apply_policy": "hot",
+      "title": "【静音】模式 3（识别转 TTS）"
     },
     "mode1_voice": {
       "type": "string",
       "default": "",
       "apply_policy": "hot",
-      "title": "模式 1 变声角色 ID / Mode 1 VC Profile ID",
-      "description": "profiles.json 中的角色 ID，运行中修改即可热切换 RVC 模型与变调；留空则使用首个可用 VC 角色。"
+      "title": "【角色】模式 1 变声 ID",
+      "description": "留空默认首个 VC 角色"
     },
     "mode2_voice": {
       "type": "string",
       "default": "",
       "apply_policy": "hot",
-      "title": "模式 2 手动 TTS 角色 ID / Mode 2 TTS Profile ID",
-      "description": "profiles.json 中的角色 ID，用于手动文本输入端口的 TTS 朗读；留空则使用首个可用 TTS 角色。"
+      "title": "【角色】模式 2 手动 TTS ID",
+      "description": "留空默认首个 TTS 角色"
     },
     "mode3_voice": {
       "type": "string",
       "default": "",
       "apply_policy": "hot",
-      "title": "模式 3 识别转 TTS 角色 ID / Mode 3 ASR-TTS Profile ID",
-      "description": "profiles.json 中的角色 ID，用于语音识别转 TTS 朗读；留空则跟随模式 2 角色或首个可用 TTS 角色。"
+      "title": "【角色】模式 3 识别 TTS ID",
+      "description": "留空跟随模式 2 角色"
+    },
+    "profiles_path": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "hot",
+      "title": "【路径】角色档案 (profiles.json)",
+      "description": "支持自定义目录与中文路径"
+    },
+    "applio_root_dir": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "title": "【路径】Applio RVC 目录",
+      "description": "填写后自动后台托管变声",
+      "visible_when": {
+        "vc_engine": ["applio_rvc"]
+      }
+    },
+    "gptsovits_root_dir": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "title": "【路径】GPT-SoVITS 目录",
+      "description": "填含 api_v2.py 的目录自动托管",
+      "visible_when": {
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "fish_root_dir": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "title": "【路径】Fish Speech 目录",
+      "description": "填含 tools/api_server.py 的目录",
+      "visible_when": {
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "custom_tts_url": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "hot",
+      "title": "【路径】自定义 HTTP TTS 地址",
+      "visible_when": {
+        "tts_engine": ["http_custom"]
+      }
+    },
+    "show_audio_settings": {
+      "type": "boolean",
+      "default": false,
+      "apply_policy": "hot",
+      "title": "▸ 展开：混音、变调与识别",
+      "description": "混音策略、半音微调、增益、模式 3 识别与 VAD"
+    },
+    "show_engine_settings": {
+      "type": "boolean",
+      "default": false,
+      "apply_policy": "hot",
+      "title": "▸ 展开：引擎切换与端口",
+      "description": "切换引擎类型、端口、自动拉起、Python 与流式等级"
+    },
+    "show_advanced_settings": {
+      "type": "boolean",
+      "default": false,
+      "apply_policy": "hot",
+      "title": "▸ 展开：性能微调与日志",
+      "description": "RVC 块长、显存卸载等待、超时、字幕与目录覆盖"
     },
     "mode2_mix_strategy": {
       "type": "string",
       "enum": ["mix", "duck", "solo"],
       "default": "mix",
       "apply_policy": "hot",
-      "title": "模式 2 并发混音策略 / Mode 2 Mix Strategy",
-      "description": "手动文字 TTS 播报时与主麦声音的叠加方式。",
+      "advanced": true,
+      "title": "【混音】模式 2 叠声策略",
       "enum_labels": {
         "mix": {
           "zh-CN": "双轨叠加 (Mix)",
@@ -109,9 +173,12 @@
           "en": "Auto-Duck Main Mic"
         },
         "solo": {
-          "zh-CN": "临时静音主麦 (Solo)",
-          "en": "Solo TTS (Mute Main Mic)"
+          "zh-CN": "播报时静音主麦 (Solo)",
+          "en": "Solo TTS"
         }
+      },
+      "visible_when": {
+        "show_audio_settings": [true]
       }
     },
     "duck_gain_db": {
@@ -121,9 +188,10 @@
       "default": -12.0,
       "unit": "dB",
       "apply_policy": "hot",
-      "title": "闪避压低量 / Duck Attenuation",
-      "description": "模式 2 播报时主麦压低的增益分贝数。",
+      "advanced": true,
+      "title": "【混音】闪避压低量",
       "visible_when": {
+        "show_audio_settings": [true],
         "mode2_mix_strategy": ["duck"]
       }
     },
@@ -134,207 +202,10 @@
       "default": 0,
       "unit": "st",
       "apply_policy": "hot",
-      "title": "模式 1 半音微调 / Mode 1 Pitch Offset",
-      "description": "在当前角色默认变调基础上叠加的半音偏移量（-24 到 +24）。"
-    },
-    "ui_language": {
-      "type": "string",
-      "enum": ["auto", "zh-CN", "en"],
-      "default": "auto",
-      "apply_policy": "hot",
-      "title": "提示与状态语言 / Status & Prompt Language",
-      "description": "控制 HUD 状态输出（status_text）与动作返回消息的显示语言。",
-      "enum_labels": {
-        "auto": {
-          "zh-CN": "自动跟随软件语言 (Auto)",
-          "en": "Auto (Follow App Language)"
-        },
-        "zh-CN": {
-          "zh-CN": "简体中文",
-          "en": "Simplified Chinese (简体中文)"
-        },
-        "en": {
-          "zh-CN": "English",
-          "en": "English"
-        }
-      }
-    },
-    "profiles_path": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "hot",
-      "title": "角色档案路径 (profiles.json) / Voice Profiles Path",
-      "description": "自定义角色档案 JSON 文件路径（支持绝对路径、相对路径及中文路径）；留空则使用默认路径。"
-    },
-    "models_root_dir": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "hot",
-      "title": "模型根目录 / Models Root Directory",
-      "description": "可选：用于解析 profiles.json 中相对模型路径（.pth / .index / .ckpt）的基准目录。"
-    },
-    "refs_root_dir": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "hot",
-      "title": "参考干声根目录 / Reference Audio Root Directory",
-      "description": "可选：用于解析 profiles.json 中相对参考音频路径（.wav）的基准目录。"
-    },
-    "vc_engine": {
-      "type": "string",
-      "enum": ["applio_rvc", "disabled"],
-      "default": "applio_rvc",
-      "apply_policy": "reprepare",
-      "title": "模式 1 实时变声引擎 / Mode 1 VC Engine",
-      "description": "选择实时变声后端引擎。",
-      "enum_labels": {
-        "applio_rvc": {
-          "zh-CN": "Applio RVC（本地低延迟流式）",
-          "en": "Applio RVC (Local Realtime Streaming)"
-        },
-        "disabled": {
-          "zh-CN": "禁用实时变声",
-          "en": "Disabled"
-        }
-      }
-    },
-    "applio_root_dir": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "title": "Applio RVC 根目录 / Applio Root Directory",
-      "description": "本机 Applio RVC 安装目录（含 rvc/ 与 runtime/python.exe）。留空时仅在配置了外部地址时连接。",
+      "advanced": true,
+      "title": "【变调】模式 1 半音偏移",
       "visible_when": {
-        "vc_engine": ["applio_rvc"]
-      }
-    },
-    "applio_auto_start": {
-      "type": "boolean",
-      "default": true,
-      "apply_policy": "reprepare",
-      "title": "自动拉起 Applio 变声服务 / Auto-start Applio VC Worker",
-      "description": "随处理图按需自动拉起并托管本地 Applio 流式推理服务，退出时自动回收显存。",
-      "visible_when": {
-        "vc_engine": ["applio_rvc"]
-      }
-    },
-    "tts_engine": {
-      "type": "string",
-      "enum": ["gpt_sovits", "fish_speech", "http_custom", "disabled"],
-      "default": "gpt_sovits",
-      "apply_policy": "reprepare",
-      "title": "模式 2/3 默认 TTS 引擎 / Default TTS Engine",
-      "description": "选择默认语音合成引擎（各角色也可在 profiles.json 中单独覆盖）。",
-      "enum_labels": {
-        "gpt_sovits": {
-          "zh-CN": "GPT-SoVITS (api_v2)",
-          "en": "GPT-SoVITS (api_v2)"
-        },
-        "fish_speech": {
-          "zh-CN": "Fish Speech (api_server)",
-          "en": "Fish Speech (api_server)"
-        },
-        "http_custom": {
-          "zh-CN": "自定义 HTTP TTS 接口",
-          "en": "Custom HTTP TTS"
-        },
-        "disabled": {
-          "zh-CN": "禁用 TTS",
-          "en": "Disabled"
-        }
-      }
-    },
-    "gptsovits_root_dir": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "title": "GPT-SoVITS 根目录 / GPT-SoVITS Root Directory",
-      "description": "本机 GPT-SoVITS 安装目录（含 api_v2.py 与 runtime/python.exe）。",
-      "visible_when": {
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "gptsovits_auto_start": {
-      "type": "boolean",
-      "default": true,
-      "apply_policy": "reprepare",
-      "title": "自动拉起 GPT-SoVITS 服务 / Auto-start GPT-SoVITS",
-      "description": "自动在后台启动并托管 api_v2.py，无需手工点击批处理窗口。",
-      "visible_when": {
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "fish_root_dir": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "title": "Fish Speech 根目录 / Fish Speech Root Directory",
-      "description": "本机 Fish Speech 目录（含 tools/api_server.py 与 checkpoints）。",
-      "visible_when": {
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "fish_auto_start": {
-      "type": "boolean",
-      "default": true,
-      "apply_policy": "reprepare",
-      "title": "自动拉起 Fish Speech 服务 / Auto-start Fish Speech",
-      "description": "自动在后台托管 tools/api_server.py。",
-      "visible_when": {
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "custom_tts_url": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "hot",
-      "title": "自定义 HTTP TTS 地址 / Custom HTTP TTS URL",
-      "description": "接收文本并返回 WAV/PCM 音频的 HTTP 接口地址。",
-      "visible_when": {
-        "tts_engine": ["http_custom"]
-      }
-    },
-    "asr_source": {
-      "type": "string",
-      "enum": ["port_only", "builtin_http", "hybrid"],
-      "default": "port_only",
-      "apply_policy": "hot",
-      "title": "模式 3 语音识别来源 / Mode 3 ASR Source",
-      "description": "选择从画布 asr_text 端口读取（推荐接官方 Whisper 节点）或使用内置按需 VAD + HTTP ASR。",
-      "enum_labels": {
-        "port_only": {
-          "zh-CN": "画布 asr_text 端口（接 Whisper / ASR 节点）",
-          "en": "Graph asr_text Port (Whisper / ASR Node)"
-        },
-        "builtin_http": {
-          "zh-CN": "内置按需 VAD + 外部 HTTP ASR",
-          "en": "Built-in On-Demand VAD + HTTP ASR"
-        },
-        "hybrid": {
-          "zh-CN": "双轨兼容（端口优先 + 内置 HTTP）",
-          "en": "Hybrid (Port + Built-in HTTP)"
-        }
-      }
-    },
-    "asr_http_url": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "hot",
-      "title": "外部 ASR 接口地址 / External ASR Endpoint URL",
-      "description": "OpenAI 兼容 /v1/audio/transcriptions 接口 URL（仅在模式 3 启用且未静音时按需调用）。",
-      "visible_when": {
-        "asr_source": ["builtin_http", "hybrid"]
-      }
-    },
-    "asr_http_api_key": {
-      "type": "string",
-      "default": "",
-      "secret": true,
-      "apply_policy": "hot",
-      "title": "外部 ASR API Key / External ASR API Key",
-      "description": "可选：Bearer Token 鉴权密钥。",
-      "visible_when": {
-        "asr_source": ["builtin_http", "hybrid"]
+        "show_audio_settings": [true]
       }
     },
     "mode2_gain_db": {
@@ -345,8 +216,10 @@
       "unit": "dB",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "模式 2 输出增益 / Mode 2 Output Gain",
-      "description": "手动文字 TTS 轨道的独立音量增益。"
+      "title": "【混音】模式 2 增益",
+      "visible_when": {
+        "show_audio_settings": [true]
+      }
     },
     "mode3_gain_db": {
       "type": "number",
@@ -356,258 +229,58 @@
       "unit": "dB",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "模式 3 输出增益 / Mode 3 Output Gain",
-      "description": "语音识别转 TTS 轨道的独立音量增益。"
+      "title": "【混音】模式 3 增益",
+      "visible_when": {
+        "show_audio_settings": [true]
+      }
     },
-    "reload_profiles_token": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 1000000,
-      "default": 0,
+    "asr_source": {
+      "type": "string",
+      "enum": ["port_only", "builtin_http", "hybrid"],
+      "default": "port_only",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "角色档案热重载计数 / Reload Profiles Counter",
-      "description": "修改此数字（如 +1）即可在不停止音频图的情况下立即重新加载 profiles.json。"
+      "title": "【识别】模式 3 文本来源",
+      "enum_labels": {
+        "port_only": {
+          "zh-CN": "画布 asr_text 端口",
+          "en": "Graph asr_text Port"
+        },
+        "builtin_http": {
+          "zh-CN": "内置 VAD + HTTP ASR",
+          "en": "Built-in VAD + HTTP"
+        },
+        "hybrid": {
+          "zh-CN": "双轨兼容",
+          "en": "Hybrid"
+        }
+      },
+      "visible_when": {
+        "show_audio_settings": [true]
+      }
     },
-    "idle_unload_seconds": {
-      "type": "number",
-      "minimum": 0.0,
-      "maximum": 600.0,
-      "default": 5.0,
-      "unit": "s",
+    "asr_http_url": {
+      "type": "string",
+      "default": "",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "游戏节能空闲卸载等待 / Game Saver Idle Unload Delay",
-      "description": "在 game_saver 模式下，切回原声且无 TTS 活动超过此秒数后自动终止受管 AI 后端并释放显存（0 为立即卸载）。"
-    },
-    "applio_python_exe": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "Applio Python 路径 / Applio Python Executable",
-      "description": "留空自动探测 Applio 目录下的 runtime/python.exe 或 .venv/Scripts/python.exe。",
+      "title": "【识别】外部 ASR 地址",
+      "description": "OpenAI 兼容 /v1/audio/transcriptions",
       "visible_when": {
-        "vc_engine": ["applio_rvc"]
+        "show_audio_settings": [true],
+        "asr_source": ["builtin_http", "hybrid"]
       }
     },
-    "applio_port": {
-      "type": "integer",
-      "minimum": 1024,
-      "maximum": 65535,
-      "default": 9890,
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "Applio Worker 端口 / Applio Worker Port",
-      "visible_when": {
-        "vc_engine": ["applio_rvc"]
-      }
-    },
-    "applio_base_url": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "Applio 外部服务地址 / Applio Base URL Override",
-      "description": "留空则自动使用 http://127.0.0.1:<applio_port>。",
-      "visible_when": {
-        "vc_engine": ["applio_rvc"]
-      }
-    },
-    "applio_device": {
-      "type": "string",
-      "default": "cuda",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "Applio 推理设备 / Applio Compute Device",
-      "description": "如 cuda、cuda:0 或 cpu。",
-      "visible_when": {
-        "vc_engine": ["applio_rvc"]
-      }
-    },
-    "applio_block_ms": {
-      "type": "integer",
-      "minimum": 60,
-      "maximum": 1000,
-      "default": 200,
-      "unit": "ms",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "RVC 流式分块时长 / RVC Stream Chunk Size",
-      "description": "越短延迟越低但 GPU 负载越高，推荐 160~240 ms。",
-      "visible_when": {
-        "vc_engine": ["applio_rvc"]
-      }
-    },
-    "applio_crossfade_ms": {
-      "type": "integer",
-      "minimum": 10,
-      "maximum": 200,
-      "default": 40,
-      "unit": "ms",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "RVC SOLA 交叉淡化 / RVC SOLA Crossfade",
-      "visible_when": {
-        "vc_engine": ["applio_rvc"]
-      }
-    },
-    "applio_extra_ms": {
-      "type": "integer",
-      "minimum": 100,
-      "maximum": 2000,
-      "default": 400,
-      "unit": "ms",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "RVC 上下文历史时长 / RVC Extra Context",
-      "visible_when": {
-        "vc_engine": ["applio_rvc"]
-      }
-    },
-    "gptsovits_python_exe": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "GPT-SoVITS Python 路径 / GPT-SoVITS Python Executable",
-      "description": "留空自动探测 GPT-SoVITS 目录下的 runtime/python.exe。",
-      "visible_when": {
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "gptsovits_port": {
-      "type": "integer",
-      "minimum": 1024,
-      "maximum": 65535,
-      "default": 9880,
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "GPT-SoVITS 端口 / GPT-SoVITS API Port",
-      "visible_when": {
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "gptsovits_base_url": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "GPT-SoVITS 外部地址 / GPT-SoVITS Base URL Override",
-      "description": "留空则自动使用 http://127.0.0.1:<gptsovits_port>。",
-      "visible_when": {
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "gptsovits_config_path": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "GPT-SoVITS 配置文件 / GPT-SoVITS Config YAML",
-      "description": "可选：传给 api_v2.py -c 的 tts_infer.yaml 路径。",
-      "visible_when": {
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "gptsovits_streaming_mode": {
-      "type": "integer",
-      "minimum": 0,
-      "maximum": 3,
-      "default": 2,
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "GPT-SoVITS 流式等级 (0-3) / Streaming Mode",
-      "description": "0=关闭流式，1=高质量慢首包，2=均衡推荐，3=极速低延迟。",
-      "visible_when": {
-        "tts_engine": ["gpt_sovits"]
-      }
-    },
-    "fish_python_exe": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "Fish Speech Python 路径 / Fish Speech Python Executable",
-      "visible_when": {
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "fish_port": {
-      "type": "integer",
-      "minimum": 1024,
-      "maximum": 65535,
-      "default": 8080,
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "Fish Speech 端口 / Fish Speech API Port",
-      "visible_when": {
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "fish_base_url": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "Fish Speech 外部地址 / Fish Speech Base URL Override",
-      "visible_when": {
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "fish_checkpoint_dir": {
-      "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
-      "advanced": true,
-      "title": "Fish Speech 权重目录 / Fish Speech Checkpoint Dir",
-      "description": "可选：如 checkpoints/fish-speech-1.5。",
-      "visible_when": {
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "fish_api_key": {
+    "asr_http_api_key": {
       "type": "string",
       "default": "",
       "secret": true,
       "apply_policy": "hot",
       "advanced": true,
-      "title": "Fish Speech API Key / Fish Speech API Key",
+      "title": "【识别】外部 ASR API Key",
       "visible_when": {
-        "tts_engine": ["fish_speech"]
-      }
-    },
-    "custom_tts_method": {
-      "type": "string",
-      "enum": ["POST", "GET"],
-      "default": "POST",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "自定义 HTTP 方法 / Custom HTTP Method",
-      "visible_when": {
-        "tts_engine": ["http_custom"]
-      }
-    },
-    "custom_tts_headers_json": {
-      "type": "string",
-      "default": "{}",
-      "secret": true,
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "自定义请求头 JSON / Custom HTTP Headers JSON",
-      "visible_when": {
-        "tts_engine": ["http_custom"]
-      }
-    },
-    "custom_tts_body_template": {
-      "type": "string",
-      "default": "{\"text\": \"{text}\", \"voice\": \"{voice}\", \"lang\": \"{lang}\", \"speed\": {speed}}",
-      "apply_policy": "hot",
-      "advanced": true,
-      "title": "自定义请求体模板 / Custom HTTP Body Template",
-      "description": "支持占位符 {text}、{voice}、{lang}、{speed}、{ref_audio}、{ref_text}。",
-      "visible_when": {
-        "tts_engine": ["http_custom"]
+        "show_audio_settings": [true],
+        "asr_source": ["builtin_http", "hybrid"]
       }
     },
     "asr_http_model": {
@@ -615,8 +288,9 @@
       "default": "whisper-1",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "外部 ASR 模型名 / External ASR Model",
+      "title": "【识别】外部 ASR 模型",
       "visible_when": {
+        "show_audio_settings": [true],
         "asr_source": ["builtin_http", "hybrid"]
       }
     },
@@ -625,8 +299,9 @@
       "default": "",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "外部 ASR 语种提示 / External ASR Language",
+      "title": "【识别】外部 ASR 语种",
       "visible_when": {
+        "show_audio_settings": [true],
         "asr_source": ["builtin_http", "hybrid"]
       }
     },
@@ -638,8 +313,9 @@
       "unit": "dBFS",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "内置 VAD 触发阈值 / Built-in VAD Threshold",
+      "title": "【识别】VAD 阈值",
       "visible_when": {
+        "show_audio_settings": [true],
         "asr_source": ["builtin_http", "hybrid"]
       }
     },
@@ -651,8 +327,9 @@
       "unit": "ms",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "内置 VAD 静音断句时长 / Built-in VAD Silence Timeout",
+      "title": "【识别】VAD 静音断句",
       "visible_when": {
+        "show_audio_settings": [true],
         "asr_source": ["builtin_http", "hybrid"]
       }
     },
@@ -664,8 +341,9 @@
       "unit": "ms",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "内置 VAD 最短有效语音 / Built-in VAD Min Speech",
+      "title": "【识别】VAD 最短语音",
       "visible_when": {
+        "show_audio_settings": [true],
         "asr_source": ["builtin_http", "hybrid"]
       }
     },
@@ -677,9 +355,381 @@
       "unit": "ms",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "内置 VAD 单句上限 / Built-in VAD Max Segment",
+      "title": "【识别】VAD 单句上限",
       "visible_when": {
+        "show_audio_settings": [true],
         "asr_source": ["builtin_http", "hybrid"]
+      }
+    },
+    "vc_engine": {
+      "type": "string",
+      "enum": ["applio_rvc", "disabled"],
+      "default": "applio_rvc",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【引擎】模式 1 变声引擎",
+      "enum_labels": {
+        "applio_rvc": {
+          "zh-CN": "Applio RVC",
+          "en": "Applio RVC"
+        },
+        "disabled": {
+          "zh-CN": "禁用",
+          "en": "Disabled"
+        }
+      },
+      "visible_when": {
+        "show_engine_settings": [true]
+      }
+    },
+    "tts_engine": {
+      "type": "string",
+      "enum": ["gpt_sovits", "fish_speech", "http_custom", "disabled"],
+      "default": "gpt_sovits",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【引擎】模式 2/3 默认 TTS",
+      "enum_labels": {
+        "gpt_sovits": {
+          "zh-CN": "GPT-SoVITS",
+          "en": "GPT-SoVITS"
+        },
+        "fish_speech": {
+          "zh-CN": "Fish Speech",
+          "en": "Fish Speech"
+        },
+        "http_custom": {
+          "zh-CN": "自定义 HTTP",
+          "en": "Custom HTTP"
+        },
+        "disabled": {
+          "zh-CN": "禁用",
+          "en": "Disabled"
+        }
+      },
+      "visible_when": {
+        "show_engine_settings": [true]
+      }
+    },
+    "applio_auto_start": {
+      "type": "boolean",
+      "default": true,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Applio】自动拉起托管",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "vc_engine": ["applio_rvc"]
+      }
+    },
+    "applio_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535,
+      "default": 9890,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Applio】端口",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "vc_engine": ["applio_rvc"]
+      }
+    },
+    "applio_device": {
+      "type": "string",
+      "default": "cuda",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Applio】推理设备",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "vc_engine": ["applio_rvc"]
+      }
+    },
+    "applio_python_exe": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Applio】Python 路径",
+      "description": "留空自动探测",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "vc_engine": ["applio_rvc"]
+      }
+    },
+    "applio_base_url": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Applio】外部地址覆盖",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "vc_engine": ["applio_rvc"]
+      }
+    },
+    "gptsovits_auto_start": {
+      "type": "boolean",
+      "default": true,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【GPT-SoVITS】自动拉起托管",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "gptsovits_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535,
+      "default": 9880,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【GPT-SoVITS】端口",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "gptsovits_streaming_mode": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3,
+      "default": 2,
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【GPT-SoVITS】流式等级 (0-3)",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "gptsovits_python_exe": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【GPT-SoVITS】Python 路径",
+      "description": "留空自动探测",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "gptsovits_base_url": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【GPT-SoVITS】外部地址覆盖",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "gptsovits_config_path": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【GPT-SoVITS】Config YAML",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["gpt_sovits"]
+      }
+    },
+    "fish_auto_start": {
+      "type": "boolean",
+      "default": true,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Fish】自动拉起托管",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "fish_port": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 65535,
+      "default": 8080,
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Fish】端口",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "fish_python_exe": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Fish】Python 路径",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "fish_base_url": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Fish】外部地址覆盖",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "fish_checkpoint_dir": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【Fish】权重目录",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "fish_api_key": {
+      "type": "string",
+      "default": "",
+      "secret": true,
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【Fish】API Key",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["fish_speech"]
+      }
+    },
+    "custom_tts_method": {
+      "type": "string",
+      "enum": ["POST", "GET"],
+      "default": "POST",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【自定义 TTS】HTTP 方法",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["http_custom"]
+      }
+    },
+    "custom_tts_headers_json": {
+      "type": "string",
+      "default": "{}",
+      "secret": true,
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【自定义 TTS】请求头 JSON",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["http_custom"]
+      }
+    },
+    "custom_tts_body_template": {
+      "type": "string",
+      "default": "{\"text\": \"{text}\", \"voice\": \"{voice}\", \"lang\": \"{lang}\", \"speed\": {speed}}",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【自定义 TTS】请求体模板",
+      "visible_when": {
+        "show_engine_settings": [true],
+        "tts_engine": ["http_custom"]
+      }
+    },
+    "models_root_dir": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【高级】模型根目录覆盖",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
+    },
+    "refs_root_dir": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【高级】干声根目录覆盖",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
+    },
+    "reload_profiles_token": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000000,
+      "default": 0,
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【高级】档案热重载计数",
+      "description": "修改数值立即重读 profiles.json",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
+    },
+    "applio_block_ms": {
+      "type": "integer",
+      "minimum": 60,
+      "maximum": 1000,
+      "default": 200,
+      "unit": "ms",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【高级】RVC 分块时长",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "vc_engine": ["applio_rvc"]
+      }
+    },
+    "applio_crossfade_ms": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 200,
+      "default": 40,
+      "unit": "ms",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【高级】RVC SOLA 淡化",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "vc_engine": ["applio_rvc"]
+      }
+    },
+    "applio_extra_ms": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 2000,
+      "default": 400,
+      "unit": "ms",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【高级】RVC 上下文时长",
+      "visible_when": {
+        "show_advanced_settings": [true],
+        "vc_engine": ["applio_rvc"]
+      }
+    },
+    "idle_unload_seconds": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 600.0,
+      "default": 5.0,
+      "unit": "s",
+      "apply_policy": "hot",
+      "advanced": true,
+      "title": "【高级】3A 卸载等待",
+      "visible_when": {
+        "show_advanced_settings": [true]
       }
     },
     "backend_startup_timeout_s": {
@@ -690,7 +740,10 @@
       "unit": "s",
       "apply_policy": "reprepare",
       "advanced": true,
-      "title": "后端启动就绪超时 / Backend Startup Timeout"
+      "title": "【高级】引擎启动超时",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
     },
     "request_timeout_s": {
       "type": "number",
@@ -700,7 +753,10 @@
       "unit": "s",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "引擎单次请求超时 / Engine Request Timeout"
+      "title": "【高级】单次请求超时",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
     },
     "crossfade_ms": {
       "type": "number",
@@ -710,7 +766,10 @@
       "unit": "ms",
       "apply_policy": "hot",
       "advanced": true,
-      "title": "模式与静音淡化时长 / Mode & Mute Crossfade"
+      "title": "【高级】静音切换淡化",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
     },
     "tts_queue_max": {
       "type": "integer",
@@ -719,7 +778,10 @@
       "default": 8,
       "apply_policy": "hot",
       "advanced": true,
-      "title": "TTS 排队上限 / TTS Queue Max Depth"
+      "title": "【高级】TTS 排队上限",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
     },
     "soft_limiter_ceiling": {
       "type": "number",
@@ -728,22 +790,55 @@
       "default": 0.98,
       "apply_policy": "hot",
       "advanced": true,
-      "title": "软限幅峰值上限 / Soft Limiter Ceiling"
+      "title": "【高级】软限幅上限",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
     },
-    "log_dir": {
+    "ui_language": {
       "type": "string",
-      "default": "",
-      "apply_policy": "reprepare",
+      "enum": ["auto", "zh-CN", "en"],
+      "default": "auto",
+      "apply_policy": "hot",
       "advanced": true,
-      "title": "后端日志目录 / Backend Log Directory",
-      "description": "留空则写入系统临时目录下的 omnivoice-logs。"
+      "title": "【高级】状态字幕语言",
+      "enum_labels": {
+        "auto": {
+          "zh-CN": "跟随软件",
+          "en": "Auto"
+        },
+        "zh-CN": {
+          "zh-CN": "简体中文",
+          "en": "简体中文"
+        },
+        "en": {
+          "zh-CN": "English",
+          "en": "English"
+        }
+      },
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
     },
     "emit_status_text": {
       "type": "boolean",
       "default": true,
       "apply_policy": "hot",
       "advanced": true,
-      "title": "输出状态字幕 (status_text) / Emit HUD Status Text"
+      "title": "【高级】输出状态字幕",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
+    },
+    "log_dir": {
+      "type": "string",
+      "default": "",
+      "apply_policy": "reprepare",
+      "advanced": true,
+      "title": "【高级】后端日志目录",
+      "visible_when": {
+        "show_advanced_settings": [true]
+      }
     }
   }
 }

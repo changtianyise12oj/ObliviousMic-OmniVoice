@@ -1044,15 +1044,71 @@ class OmniVoiceModule:
 # ----------------------------------------------------------------------
 
 
+def _load_default_settings() -> dict[str, Any]:
+    try:
+        schema = json.loads(Path(__file__).with_name("settings.schema.json").read_text("utf-8"))
+        return {
+            key: prop["default"]
+            for key, prop in schema.get("properties", {}).items()
+            if "default" in prop
+        }
+    except Exception:
+        return {}
+
+
+def _resolve_action_settings(context: Any, args: dict[str, Any]) -> dict[str, Any]:
+    """Merge schema defaults -> latest saved ObliviousMic preset -> active runtime -> explicit args."""
+    merged = _load_default_settings()
+
+    # 1. Read latest saved preset under <data_root>/modules/<module_id>/presets/*.json
+    workdir = getattr(context, "workdir", None)
+    module_id = getattr(context, "module_id", "io.github.changtianyise12oj.omnivoice")
+    if workdir is not None:
+        try:
+            wd = Path(workdir).resolve()
+            for parent in wd.parents:
+                presets_dir = parent / "modules" / str(module_id) / "presets"
+                if presets_dir.is_dir():
+                    candidates = []
+                    for p in presets_dir.glob("*.json"):
+                        try:
+                            rec = json.loads(p.read_text("utf-8"))
+                            if isinstance(rec, dict) and isinstance(rec.get("settings"), dict):
+                                candidates.append((str(rec.get("updated_at", "")), p.stat().st_mtime, rec))
+                        except Exception:
+                            continue
+                    if candidates:
+                        candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+                        latest = candidates[0][2]
+                        merged.update(latest.get("settings", {}))
+                        if isinstance(latest.get("private_settings"), dict):
+                            merged.update(latest["private_settings"])
+                    break
+        except Exception:
+            pass
+
+    # 2. Overlay active running instance settings if available
+    with _ACTIVE_LOCK:
+        active = next(iter(_ACTIVE_INSTANCES), None)
+    if active is not None and active._settings:
+        merged.update(active._settings)
+
+    # 3. Explicit args win
+    if isinstance(args, dict):
+        merged.update({k: v for k, v in args.items() if v is not None})
+    return merged
+
+
 def action_check_backends(context: Any, args: dict[str, Any]) -> dict[str, Any]:
-    lang = resolve_language(args.get("ui_language", "auto"))
+    cfg = _resolve_action_settings(context, args)
+    lang = resolve_language(cfg.get("ui_language", "auto"))
     checks: dict[str, Any] = {}
 
-    vc_engine = str(args.get("vc_engine", "applio_rvc"))
+    vc_engine = str(cfg.get("vc_engine", "applio_rvc"))
     if vc_engine == "applio_rvc":
-        root = str(args.get("applio_root_dir", "")).strip()
-        url = str(args.get("applio_base_url", "http://127.0.0.1:9890")).strip()
-        py_exe = detect_engine_python(root) if root else ""
+        root = str(cfg.get("applio_root_dir", "")).strip()
+        url = _resolve_base_url(cfg.get("applio_base_url", ""), int(cfg.get("applio_port", 9890)))
+        py_exe = detect_engine_python(root, str(cfg.get("applio_python_exe", ""))) if root else ""
         adapter = ApplioVCAdapter(url)
         checks["applio_rvc"] = {
             "root_exists": bool(root and Path(root).is_dir()),
@@ -1062,11 +1118,11 @@ def action_check_backends(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             "base_url": url,
         }
 
-    tts_engine = str(args.get("tts_engine", "gpt_sovits"))
+    tts_engine = str(cfg.get("tts_engine", "gpt_sovits"))
     if tts_engine == "gpt_sovits":
-        root = str(args.get("gptsovits_root_dir", "")).strip()
-        url = str(args.get("gptsovits_base_url", "http://127.0.0.1:9880")).strip()
-        py_exe = detect_engine_python(root) if root else ""
+        root = str(cfg.get("gptsovits_root_dir", "")).strip()
+        url = _resolve_base_url(cfg.get("gptsovits_base_url", ""), int(cfg.get("gptsovits_port", 9880)))
+        py_exe = detect_engine_python(root, str(cfg.get("gptsovits_python_exe", ""))) if root else ""
         adapter = GPTSoVITSTTSAdapter(url)
         checks["gpt_sovits"] = {
             "root_exists": bool(root and Path(root).is_dir()),
@@ -1077,10 +1133,10 @@ def action_check_backends(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             "base_url": url,
         }
     elif tts_engine == "fish_speech":
-        root = str(args.get("fish_root_dir", "")).strip()
-        url = str(args.get("fish_base_url", "http://127.0.0.1:8080")).strip()
-        py_exe = detect_engine_python(root) if root else ""
-        adapter = FishSpeechTTSAdapter(url)
+        root = str(cfg.get("fish_root_dir", "")).strip()
+        url = _resolve_base_url(cfg.get("fish_base_url", ""), int(cfg.get("fish_port", 8080)))
+        py_exe = detect_engine_python(root, str(cfg.get("fish_python_exe", ""))) if root else ""
+        adapter = FishSpeechTTSAdapter(url, api_key=str(cfg.get("fish_api_key", "")))
         checks["fish_speech"] = {
             "root_exists": bool(root and Path(root).is_dir()),
             "api_server_exists": bool(root and (Path(root) / "tools" / "api_server.py").is_file()),
@@ -1088,6 +1144,18 @@ def action_check_backends(context: Any, args: dict[str, Any]) -> dict[str, Any]:
             "python_exists": bool(py_exe and Path(py_exe).is_file()),
             "service_online": adapter.health_check(timeout_s=1.0),
             "base_url": url,
+        }
+    elif tts_engine == "http_custom":
+        url = str(cfg.get("custom_tts_url", "")).strip()
+        adapter = CustomHTTPTTSAdapter(
+            url,
+            method=str(cfg.get("custom_tts_method", "POST")),
+            headers_json=str(cfg.get("custom_tts_headers_json", "{}")),
+            body_template=str(cfg.get("custom_tts_body_template", "")),
+        )
+        checks["http_custom"] = {
+            "base_url": url,
+            "service_online": adapter.health_check(timeout_s=1.0) if url else False,
         }
 
     return {
@@ -1098,9 +1166,10 @@ def action_check_backends(context: Any, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def action_scan_profiles(context: Any, args: dict[str, Any]) -> dict[str, Any]:
-    lang = resolve_language(args.get("ui_language", "auto"))
+    cfg = _resolve_action_settings(context, args)
+    lang = resolve_language(cfg.get("ui_language", "auto"))
     store = ProfileStore()
-    ok, err = store.load_from_settings(args)
+    ok, err = store.load_from_settings(cfg)
     if not ok:
         return {
             "ok": False,
@@ -1118,26 +1187,37 @@ def action_scan_profiles(context: Any, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def action_test_tts(context: Any, args: dict[str, Any]) -> dict[str, Any]:
-    lang = resolve_language(args.get("ui_language", "auto"))
+    cfg = _resolve_action_settings(context, args)
+    lang = resolve_language(cfg.get("ui_language", "auto"))
     store = ProfileStore()
-    store.load_from_settings(args)
-    prof = store.resolve_tts_profile(str(args.get("voice_id", "")))
+    store.load_from_settings(cfg)
+    requested_voice = str(args.get("voice_id", "") or cfg.get("mode2_voice", "")).strip()
+    prof = store.resolve_tts_profile(requested_voice)
 
-    engine = str(args.get("tts_engine", "") or (prof.tts.engine if prof else "gpt_sovits"))
-    base_url = str(args.get("base_url", "http://127.0.0.1:9880")).strip()
+    engine = str(prof.tts.engine if (prof and prof.tts.enabled) else cfg.get("tts_engine", "gpt_sovits"))
     if engine == "gpt_sovits":
-        adapter: TTSAdapter = GPTSoVITSTTSAdapter(base_url, streaming_mode=0)
+        url = str(args.get("base_url") or _resolve_base_url(cfg.get("gptsovits_base_url", ""), int(cfg.get("gptsovits_port", 9880))))
+        adapter: TTSAdapter = GPTSoVITSTTSAdapter(url, streaming_mode=0)
     elif engine == "fish_speech":
-        adapter = FishSpeechTTSAdapter(base_url, streaming=False)
+        url = str(args.get("base_url") or _resolve_base_url(cfg.get("fish_base_url", ""), int(cfg.get("fish_port", 8080))))
+        adapter = FishSpeechTTSAdapter(url, api_key=str(cfg.get("fish_api_key", "")), streaming=False)
     else:
-        adapter = CustomHTTPTTSAdapter(base_url)
+        url = str(args.get("base_url") or cfg.get("custom_tts_url", ""))
+        adapter = CustomHTTPTTSAdapter(
+            url,
+            method=str(cfg.get("custom_tts_method", "POST")),
+            headers_json=str(cfg.get("custom_tts_headers_json", "{}")),
+            body_template=str(cfg.get("custom_tts_body_template", "")),
+        )
 
     sample_text = str(args.get("text", "你好，这是全能声境语音测试。")).strip()
     t0 = time.perf_counter()
     total_frames = 0
     sr_out = 0
     try:
-        for pcm, sr in adapter.synthesize_stream(sample_text, prof, timeout_s=30.0):
+        for pcm, sr in adapter.synthesize_stream(
+            sample_text, prof, timeout_s=float(cfg.get("request_timeout_s", 60.0))
+        ):
             total_frames += pcm.shape[0]
             sr_out = sr
         elapsed_ms = int((time.perf_counter() - t0) * 1000.0)
@@ -1165,7 +1245,8 @@ def action_test_tts(context: Any, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def action_unload_backends(context: Any, args: dict[str, Any]) -> dict[str, Any]:
-    lang = resolve_language(args.get("ui_language", "auto"))
+    cfg = _resolve_action_settings(context, args)
+    lang = resolve_language(cfg.get("ui_language", "auto"))
     with _ACTIVE_LOCK:
         instances = list(_ACTIVE_INSTANCES)
     if not instances:

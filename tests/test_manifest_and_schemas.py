@@ -62,6 +62,27 @@ def test_actions_schema_matches_runtime_handlers() -> None:
     for name, cfg in actions.items():
         handler = getattr(rt, cfg["handler"], None)
         assert callable(handler), f"Missing callable handler for action {name}"
+    # Verify clean UI ergonomics: 3 actions require 0 inputs, test_tts requires at most 2 inputs
+    for one_click in ("unload_backends", "check_backends", "scan_profiles"):
+        assert len(actions[one_click]["settings_schema"]["properties"]) == 0
+    assert len(actions["test_tts"]["settings_schema"]["properties"]) <= 2
+
+    # Verify default settings panel hides all advanced fields behind categorized collapsible drawers
+    settings_schema = json.loads((PKG / "settings.schema.json").read_text("utf-8"))
+    drawer_keys = {"show_audio_settings", "show_engine_settings", "show_advanced_settings"}
+    for key, prop in settings_schema["properties"].items():
+        if prop.get("advanced"):
+            cond = prop.get("visible_when", {})
+            assert any(cond.get(dk) == [True] for dk in drawer_keys), (
+                f"Advanced field {key} must be gated by a collapsible drawer toggle"
+            )
+    defs = {k: v.get("default") for k, v in settings_schema["properties"].items()}
+    default_visible = [
+        k
+        for k, v in settings_schema["properties"].items()
+        if all(defs.get(ck) in cv for ck, cv in v.get("visible_when", {}).items())
+    ]
+    assert len(default_visible) == 15, f"Expected clean 5x3 default grid (15 fields), got {len(default_visible)}: {default_visible}"
 
 
 def test_validate_settings_rejects_port_conflict_and_bad_headers() -> None:

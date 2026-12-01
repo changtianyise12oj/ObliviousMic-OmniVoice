@@ -233,11 +233,11 @@ def test_web_service_import_and_graph_validation(tmp_path: Path) -> None:
         assert reg.manifest.document["display_names"]["zh-CN"] == "全能声境 · OmniVoice"
         assert reg.manifest.document["display_names"]["en"] == "OmniVoice Studio"
 
-        # Execute unload_backends action via real WebService job manager
+        # Execute zero-input unload_backends action via real WebService job manager
         job = service.module_action(
             "io.github.changtianyise12oj.omnivoice",
             "unload_backends",
-            {"ui_language": "zh-CN"},
+            {},
         )
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline:
@@ -264,7 +264,7 @@ def test_web_service_import_and_graph_validation(tmp_path: Path) -> None:
                 {
                     "id": "omni",
                     "type": "io.github.changtianyise12oj.omnivoice",
-                    "module_version": "1.0.0",
+                    "module_version": reg.manifest.document["module_version"],
                     "settings": {
                         "vc_engine": "disabled",
                         "tts_engine": "disabled",
