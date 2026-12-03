@@ -2,7 +2,7 @@
   "schema_version": 1,
   "package_type": "module",
   "module_id": "io.github.changtianyise12oj.omnivoice",
-  "module_version": "1.4.1",
+  "module_version": "1.5.0",
   "name": "OmniVoice Studio",
   "display_names": {
     "zh-CN": "全能声境 · OmniVoice",

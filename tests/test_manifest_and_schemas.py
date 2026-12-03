@@ -86,8 +86,8 @@ def test_actions_schema_matches_runtime_handlers() -> None:
         for k, v in settings_schema["properties"].items()
         if all(defs.get(ck) in cv for ck, cv in v.get("visible_when", {}).items())
     ]
-    assert len(default_visible) == 9, (
-        f"Expected ultra-clean 3x3 default grid (9 fields), got {len(default_visible)}: {default_visible}"
+    assert len(default_visible) == 15, (
+        f"Expected 15 top-level fields (including 10 workbench_control quick controls), got {len(default_visible)}: {default_visible}"
     )
 
 

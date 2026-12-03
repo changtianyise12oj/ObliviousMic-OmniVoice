@@ -302,17 +302,20 @@ def test_web_service_import_and_graph_validation(tmp_path: Path) -> None:
         final_apply = service.jobs.get(apply_job_id)
         assert final_apply["state"] == "completed", final_apply
 
-        if hasattr(service, "live_controls"):
-            live = service.live_controls()
-            assert any(p["node_id"] == "omni" for p in live["panels"]), live
-            updated = service.apply_live_control(
-                "omni",
-                {"change": {"main_mode": "vc", "mute_mode2": True, "mode1_pitch_override": 2}},
-            )
-            vals = {c["id"]: c["value"] for c in updated["panel"]["controls"]}
-            assert vals["main_mode"] == "vc"
-            assert vals["mute_mode2"] is True
-            assert vals["mode1_pitch_override"] == 2
+        # Verify ObliviousMic 0.3.2 Live Audio Workbench hot_settings_schema exposure
+        from obliviousmic.transactions import adapters as runtime_adapters
+
+        omni_adapter = runtime_adapters(service.manager.active)["omni"]
+        hot_schema = omni_adapter.hot_settings_schema()
+        assert hot_schema["main_mode"]["workbench_control"] == "field"
+        assert hot_schema["mode1_voice"]["workbench_control"] == "field"
+        assert hot_schema["mode2_voice"]["workbench_control"] == "field"
+        assert hot_schema["mode3_voice"]["workbench_control"] == "field"
+        assert hot_schema["mode1_pitch_override"]["workbench_control"] == "knob"
+        assert hot_schema["mode2_gain_db"]["workbench_control"] == "fader"
+        assert hot_schema["mode3_gain_db"]["workbench_control"] == "fader"
+        assert "visible_when" not in hot_schema["mode1_voice"]
+        assert "visible_when" not in hot_schema["mode1_pitch_override"]
     finally:
         service.close()
 
@@ -417,19 +420,27 @@ def test_local_console_decoupled_voice_switching_and_speak(tmp_path: Path) -> No
         assert mod._mode2_text_queue.qsize() == 1
         conn.close()
 
-        # Verify declarative live controls payload for ObliviousMic host UI protocol
-        desc = mod.describe_live_controls()
-        assert desc["schema_version"] == 1
-        ctrl_map = {c["id"]: c for c in desc["controls"]}
-        assert [o["value"] for o in ctrl_map["mode1_voice"]["options"]] == ["", "voice_a"]
-        assert [o["value"] for o in ctrl_map["mode2_voice"]["options"]] == ["", "voice_b"]
-        assert [o["value"] for o in ctrl_map["mode3_voice"]["options"]] == ["", "voice_b", "示例乙"]
-        assert "示例甲" in ctrl_map["mode1_voice"]["options"][1]["label"]["zh-CN"]
-        assert "示例乙" in ctrl_map["mode2_voice"]["options"][1]["label"]["zh-CN"]
+        # Verify workbench_control annotations satisfy ObliviousMic 0.3.2 settings-v1 contract
         schema_props = json.loads((PKG / "settings.schema.json").read_text("utf-8"))["properties"]
-        for cid in ctrl_map:
-            assert schema_props[cid]["apply_policy"] == "hot"
-            assert schema_props[cid].get("secret") is not True
+        workbench_keys = [k for k, p in schema_props.items() if "workbench_control" in p]
+        assert set(workbench_keys) >= {
+            "main_mode",
+            "mode1_voice",
+            "mode2_voice",
+            "mode3_voice",
+            "mute_mode1",
+            "mute_mode2",
+            "mute_mode3",
+            "mode1_pitch_override",
+            "mode2_gain_db",
+            "mode3_gain_db",
+        }
+        for cid in workbench_keys:
+            prop = schema_props[cid]
+            assert prop["apply_policy"] == "hot"
+            assert prop.get("secret") is not True
+            if prop["workbench_control"] in ("fader", "knob"):
+                assert "minimum" in prop and "maximum" in prop
     finally:
         mod.dispose()
 

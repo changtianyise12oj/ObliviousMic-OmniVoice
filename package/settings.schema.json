@@ -8,6 +8,7 @@
       "enum": ["passthrough", "vc", "asr_tts"],
       "default": "passthrough",
       "apply_policy": "hot",
+      "workbench_control": "field",
       "title": "主麦模式",
       "enum_labels": {
         "passthrough": {
@@ -67,18 +68,21 @@
       "type": "boolean",
       "default": false,
       "apply_policy": "hot",
+      "workbench_control": "field",
       "title": "模式 1 静音（主麦/变声）"
     },
     "mute_mode2": {
       "type": "boolean",
       "default": false,
       "apply_policy": "hot",
+      "workbench_control": "field",
       "title": "模式 2 静音（手动 TTS）"
     },
     "mute_mode3": {
       "type": "boolean",
       "default": false,
       "apply_policy": "hot",
+      "workbench_control": "field",
       "title": "模式 3 静音（识别转 TTS）"
     },
     "unload_backends_now": {
@@ -151,31 +155,25 @@
       "type": "string",
       "default": "",
       "apply_policy": "hot",
-      "advanced": true,
-      "title": "【角色】模式 1 变声 ID",
-      "visible_when": {
-        "show_local_managed": [true]
-      }
+      "workbench_control": "field",
+      "title": "模式 1 变声角色",
+      "description": "填写角色 ID 或中文显示名；留空自动选择默认 RVC 角色"
     },
     "mode2_voice": {
       "type": "string",
       "default": "",
       "apply_policy": "hot",
-      "advanced": true,
-      "title": "【角色】模式 2 手动 TTS ID",
-      "visible_when": {
-        "show_local_managed": [true]
-      }
+      "workbench_control": "field",
+      "title": "模式 2 手动 TTS 角色",
+      "description": "填写角色 ID 或中文显示名；留空自动选择默认 TTS 角色"
     },
     "mode3_voice": {
       "type": "string",
       "default": "",
       "apply_policy": "hot",
-      "advanced": true,
-      "title": "【角色】模式 3 识别 TTS ID",
-      "visible_when": {
-        "show_local_managed": [true]
-      }
+      "workbench_control": "field",
+      "title": "模式 3 识别 TTS 角色",
+      "description": "填写角色 ID 或中文显示名；留空自动跟随模式 2 音色"
     },
     "models_root_dir": {
       "type": "string",
@@ -377,12 +375,10 @@
       "maximum": 24,
       "default": 0,
       "unit": "st",
+      "ui_step": 1,
       "apply_policy": "hot",
-      "advanced": true,
-      "title": "【变调】模式 1 半音微调",
-      "visible_when": {
-        "show_advanced_settings": [true]
-      }
+      "workbench_control": "knob",
+      "title": "模式 1 变调微调"
     },
     "mode2_gain_db": {
       "type": "number",
@@ -390,12 +386,10 @@
       "maximum": 12.0,
       "default": 0.0,
       "unit": "dB",
+      "ui_step": 0.5,
       "apply_policy": "hot",
-      "advanced": true,
-      "title": "【混音】模式 2 增益",
-      "visible_when": {
-        "show_advanced_settings": [true]
-      }
+      "workbench_control": "fader",
+      "title": "模式 2 TTS 增益"
     },
     "mode3_gain_db": {
       "type": "number",
@@ -403,12 +397,10 @@
       "maximum": 12.0,
       "default": 0.0,
       "unit": "dB",
+      "ui_step": 0.5,
       "apply_policy": "hot",
-      "advanced": true,
-      "title": "【混音】模式 3 增益",
-      "visible_when": {
-        "show_advanced_settings": [true]
-      }
+      "workbench_control": "fader",
+      "title": "模式 3 识别 TTS 增益"
     },
     "applio_auto_start": {
       "type": "boolean",
